@@ -16,7 +16,8 @@ makedocs(;
     pages = [
         "Home" => "index.md",
         "Manual" => [
-            "manual/kernel.md"
+            "manual/kernel.md",
+            "manual/slr.md"
         ],
         "API reference" => Any[
             "lib/dlr.md",

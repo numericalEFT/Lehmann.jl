@@ -28,6 +28,24 @@ We provide the following components to ease the numerical manipulation of the Gr
 
 This package has been registered. So, type `import Pkg; Pkg.add("Lehmann")` in the Julia REPL to install.
 
+## Unified two-point SLR
+
+For noiseless data a single [simplex basis](docs/src/manual/slr.md) supports
+both statistics. The integer SLR frequency label `m` means `mπ/β`.
+The two grids include both signs and the bosonic grid includes zero.
+
+```julia
+using Lehmann
+b = SLRBasis(10_000, 1e-6; β=1.0)
+gτ = exp.(-5.88 .* b.τ)
+gf = tau2matfreq(b, gτ, b.mf)
+gb = tau2matfreq(b, gτ, b.mb)
+recovered = matfreq2tau(b, gb, b.mb)
+```
+
+See [the comparison benchmark](benchmark/slr.jl) for accuracy and timing
+against the existing DLR transforms.
+
 ## Basic Usage
 
 In the following [demo](example/demo.jl), we will show how to compress a Green's function of ~10000 data points into ~20 DLR coefficients and perform fast interpolation and Fourier transform up to the accuracy ~1e-10.

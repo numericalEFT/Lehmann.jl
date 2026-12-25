@@ -7,6 +7,7 @@ using CodecZlib #it is important to import CodecZlib explicitly. Otherwise, the 
 
 include("spectral.jl")
 include("dlr.jl")
+include("slr.jl")
 
 # @testset "Lehmann.jl" begin
 # Write your tests here.

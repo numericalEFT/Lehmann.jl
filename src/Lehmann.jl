@@ -20,6 +20,9 @@ export Sample
 include("operation.jl")
 export tau2dlr, dlr2tau, matfreq2dlr, dlr2matfreq, tau2matfreq, matfreq2tau, tau2tau, matfreq2matfreq
 
+include("slr.jl")
+export SLRBasis, slr_matrix
+
 ##################### precompile #######################
 # precompile as the final step of the module definition:
 if ccall(:jl_generating_output, Cint, ()) == 1   # if we're precompiling the package
