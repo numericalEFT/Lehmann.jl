@@ -85,3 +85,28 @@ end
         @test_throws ArgumentError tau2matfreq(b,zeros(length(b)),b.mf;axis=2)
     end
 end
+
+@testset "SLR with known moments" begin
+    b = SLRBasis(10_000,1e-6; β=2.3)
+    ω = [-3.7,0.,0.8,7.2]
+    x = b.β .* ω
+    c = ComplexF64[0.2im,-0.15,0.3-0.1im,0.05]
+    gt(t) = slr_time.(t./b.β,x')*c
+    gn(m) = b.β .* (slr_fourier.(m,x')*c)
+    for (m,s) in ((b.mf,-1),(b.mb,1)), p in 1:2
+        d = slr_time.(0,x) - s*slr_time.(1,x)
+        moments = [sum(c.*d), sum(c.*d.*ω)][1:p]
+        f = slr_moments(b,b.τ,m,p)
+        g = slr_moments(b,m,b.τ,p)
+        @test length(f.grid) == length(b.τ)-p
+        @test length(g.grid) == length(m)-p
+        @test (0 in g.grid) == (s==1)
+        @test maximum(abs, f.matrix * [gt(f.grid);moments] - gn(m)) < b.β*b.atol
+        v = g.matrix * [gn(g.grid);moments]
+        @test maximum(abs, v - gt(b.τ)) < b.atol
+        @test v[1]-s*v[end] ≈ moments[1] atol=1e-12
+    end
+    @test_throws ArgumentError slr_moments(b,b.τ,[0,1],1)
+    @test_throws ArgumentError slr_moments(b,b.mb,b.τ,3)
+    @test_throws ArgumentError slr_moments(b,b.τ,b.τ,1)
+end

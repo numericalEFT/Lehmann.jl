@@ -183,6 +183,10 @@ function slr_matrix(b::SLRBasis, source::AbstractVector, target::AbstractVector)
         t = BigFloat.(target) ./ b.β
         return fromtime ? _slr_from_time(nodes, t) : _slr_to_time(nodes, source, t) ./ b.β
     end
+    return _slr_setup(build)
+end
+
+function _slr_setup(build)
     # Older Julia versions share the default precision across threads.
     # Serialize custom setup and restore any lower precision on return.
     return lock(_slr_setup_lock) do
@@ -210,3 +214,55 @@ tau2tau(b::SLRBasis, green, τ::AbstractVector{<:AbstractFloat}; axis=1) =
     _slr_apply(b, green, b.τ, τ, axis)
 matfreq2matfreq(b::SLRBasis, green, mout::AbstractVector{<:Integer}, m::AbstractVector{<:Integer}; axis=1) =
     _slr_apply(b, green, m, mout, axis)
+
+# At fixed parity s = (-1)^m, M0 = G(0) - s G(β) and
+# M1 = -G'(0) + s G'(β). Evaluate these rows in the time cardinal basis.
+function _slr_moment_rows(b, s, order)
+    H = zeros(order, length(b))
+    H[1,1], H[1,end] = 1, -s
+    if order == 2
+        H[2,:] = _slr_setup() do
+            nodes = _slr_nodes(b.Λ, length(b)-1)
+            x = transpose(BigFloat.(nodes.p) .* BigFloat(π))
+            K = Spectral.kernelSymT.(BigFloat.(nodes.t), x, BigFloat(1))
+            row = x .* (exp.(min.(x, 0)) .- s .* exp.(-max.(x, 0)))
+            vec(Float64.(row / K)) ./ b.β
+        end
+    end
+    return H
+end
+
+"""
+    slr_moments(b, source, target, order)
+
+Build a two-point Fourier transform with one or two known physical moments.
+Returns a named tuple `(grid, matrix)`. Sample the function on the reduced
+`grid`, append M0 and optionally M1, then multiply by `matrix`. Use native
+`b.τ`, `b.mf` or `b.mb` for the full source, and one output parity at a time.
+
+For s = (-1)^m, M0 = G(0⁺) - s G(β⁻) and M1 = -G′(0⁺) + s G′(β⁻), where
+the derivatives use physical time. Only supply independently known moments.
+The unconstrained interpolation bounds do not cover these reduced grids.
+"""
+function slr_moments(b::SLRBasis, source::AbstractVector, target::AbstractVector, order::Integer)
+    order in (1,2) || throw(ArgumentError("provide one or two known moments"))
+    fromtime = eltype(source) <: AbstractFloat
+    m, t = fromtime ? (target, source) : (source, target)
+    eltype(t) <: AbstractFloat && eltype(m) <: Integer && !isempty(m) ||
+        throw(ArgumentError("expected time and frequency grids"))
+    odd = isodd(first(m))
+    all(k -> isodd(k) == odd, m) || throw(ArgumentError("moments require a single parity"))
+    A = slr_matrix(b, source, target)
+    H = _slr_moment_rows(b, odd ? -1 : 1, order)
+    if !fromtime
+        H = H * slr_matrix(b, source, b.τ)
+    end
+    n = length(source)
+    # Replace the final endpoint and then its neighbor in time, or the
+    # outermost frequency and then its partner. Never remove the Bose DC row.
+    dropped = order == 1 ? [n] : (fromtime ? [n-1,n] : [1,n])
+    kept = setdiff(1:n, dropped)
+    # Solve H * full = moments for the omitted entries, then compose with A.
+    R = A[:,dropped] / H[:,dropped]
+    return (grid=source[kept], matrix=[A[:,kept] - R*H[:,kept] R])
+end

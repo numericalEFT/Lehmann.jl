@@ -1,4 +1,4 @@
-# One-dimensional simplex Lehmann representation
+# Simplex Lehmann representations
 
 Use one `SLRBasis` to sample two-point functions at a physical inverse
 temperature `β`. The dimensionless cutoff is `Λ = β * Euv`. The time samples
@@ -79,3 +79,115 @@ once to ComplexF64. Custom maps use at least 256 BigFloat bits. When the caller 
 process-wide precision, build these maps before starting other BigFloat work
 on concurrent threads. The input grid is fixed. For noisy fits, constrained fits and
 particle-hole reductions use the existing DLR interface.
+
+## Supplying one or two known two-point moments
+
+For the time convention used here, write s = (-1)^m. The leading moments
+are M₀ = G(0⁺) − s G(β⁻) and M₁ = −G′(0⁺) + s G′(β⁻), where the derivative
+uses physical time. With the positive Fourier phase the tail is
+`-M₀/(iν) - M₁/(iν)^2 + …`. A spectrum with a known total mass can supply
+one constraint for fermions. Bosons use the endpoint difference. A
+frequency-independent contact term must be handled separately.
+
+```julia
+using Lehmann
+
+b = SLRBasis(10_000, 1e-6; β=2.0)
+ω = 1.25
+M0 = 1 + exp(-b.β*ω)
+M1 = ω*M0
+plan = slr_moments(b,b.mf,b.τ,2)
+gm = M0 ./ (ω .- im*π .* plan.grid ./ b.β)
+gt = plan.matrix * [gm; M0; M1]
+@assert maximum(abs,gt - exp.(-ω .* b.τ)) < b.atol
+```
+
+Use a full input grid when creating the plan and sample only `plan.grid`.
+Append the moments along the sample dimension. For a batch, each column
+of the augmented input holds one function. Reverse the arguments to
+`slr_moments(b,b.τ,b.mf,2)` for a forward map. Use a single frequency
+parity, including for custom outputs. The map eliminates the missing
+entries from the moment equations before transforming the data.
+For time inputs, one moment removes β and two remove its neighbor too.
+For frequency inputs, one removes the largest positive label and two
+remove the outermost pair. The Bose DC sample is always kept.
+
+Each independent moment saves one measured sample at fixed basis size.
+Noisy or estimated moments can introduce bias. The bounds on the original
+grids do not automatically hold for these constrained maps.
+
+## Three-point functions on two time triangles
+
+`SLR3Basis` is experimental. It handles unamputated three-point functions
+of two independent fermionic times with the third insertion fixed at zero.
+The gap cutoff in units of temperature is 1024, and the target is an
+empirical absolute L² error near 1e-8 per unit spectral column. Larger
+pointwise errors can occur close to edges. It is not an amputated vertex
+solver. Construct a basis once and reuse it.
+
+```julia
+using Lehmann
+b3 = SLR3Basis(β=2.0)
+t1,t2 = b3.τ[:,1],b3.τ[:,2]
+g = exp.(-t1 - 0.4 .* t2)
+f = tau2matfreq(b3,g)
+g2 = matfreq2tau(b3,f,[0.4 0.7; 1.5 0.3])
+custom = tau2matfreq(b3,g,[1 -1; -3 1])
+@assert maximum(abs,g2 - exp.(-[0.4,1.5] - 0.4 .* [0.7,0.3])) < 1e-6
+```
+
+A row of `b3.τ` contains two physical times. A row of `b3.m` contains
+two signed odd integers (k,l), corresponding to kπ/β and lπ/β. The third
+frequency is fixed by conservation. Both signs must be supplied for the
+inverse. Outputs are physical Fourier integrals with the factor β².
+The two triangles may have independent complex coefficients. The caller
+includes all operator exchange signs in the input. To evaluate a time
+on the diagonal, choose a one-sided limit.
+
+For t₁ > t₂ in units of β, the simplex coordinates are
+(1−t₁,t₁−t₂,t₂). Reflect both times by t → 1−t on the other triangle.
+For gaps (a,b,c), the ordered Fourier integral is the second divided
+difference of the exponential at −a, −b+iπk and −c+iπ(k+l). At k+l=0
+and a=c, a derivative supplies the confluent value. The common dictionary
+has 1,837 gap triples. The factorization separates the even and odd
+combinations of the two reflected triangles, uses a truncated SVD of any
+known boundary observations, and solves weighted least squares in the
+remaining subspace.
+
+### Known boundary data
+
+| Constructor setting | 2D samples per input domain | Extra 1D values |
+|---|---:|---:|
+| `order=0` | 1720 | 0 |
+| `order=1` | 1560 | 132 |
+| `order=2` | 1480 | 240 |
+
+For order 1 or 2 pass `jumps=J` in either direction. The required shape
+is `(length(b3.edge),3,b3.order)`. For each physical time u on `b3.edge`,
+the first slice contains these three functions in order.
+
+1. G(β⁻,u) + G(0⁺,u)
+2. G(u,0⁺) + G(u,β⁻)
+3. G(u⁺,u) − G(u⁻,u)
+
+The second slice, if requested, uses the same three combinations applied to
+−∂₁G, +∂₂G and +∂₁G, respectively. Each derivative is taken within a triangle
+with respect to physical time. At the ends of each edge take the limit along
+that edge. The code scales the derivatives internally. Known zero jumps must
+be supplied explicitly. These data constrain the fit through a truncated
+projection, so boundary identities need not hold exactly after compression.
+
+```julia
+b3 = SLR3Basis(β=2.0, order=2)
+# A constant function has two endpoint sums of 2 and no diagonal jump.
+J = zeros(length(b3.edge),3,2)
+J[:,1:2,1] .= 2
+g = ones(size(b3.τ,1))
+f = tau2matfreq(b3,g; jumps=J)
+back = matfreq2tau(b3,f; jumps=J)
+@assert maximum(abs,back .- 1) < 2e-5
+```
+
+The 1D input cost matters. With second-order boundary data the sum
+1480 + 240 equals 1720. The reduction is useful when the boundary
+functions are already known or cheaper to evaluate.

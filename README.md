@@ -43,8 +43,11 @@ gb = tau2matfreq(b, gτ, b.mb)
 recovered = matfreq2tau(b, gb, b.mb)
 ```
 
-See [the comparison benchmark](benchmark/slr.jl) for accuracy and timing
-against the existing DLR transforms.
+Use `slr_moments` to substitute exact high-frequency moments for one or two
+samples. The experimental `SLR3Basis` supports unamputated three-point
+correlators with two fermionic times and optional boundary observations.
+See the [SLR manual](docs/src/manual/slr.md) for the input conventions and
+[benchmarks](benchmark/README.md) for reproducible comparisons.
 
 ## Basic Usage
 

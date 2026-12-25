@@ -43,3 +43,31 @@ optimal rank. Table cutoff and requested cutoff can differ.
 
 Timings are medians of 11 warmed batches, with three individual repeats for
 the expensive custom SLR setups. CPU and Julia version are printed at startup.
+
+## Known moments and three-point experiments
+
+```sh
+julia --project=. benchmark/slr_moments.jl > moments.csv
+julia --project=. benchmark/slr3.jl > three.csv
+julia --project=. benchmark/slr3_scan.jl > scan.csv
+```
+
+- `slr_moments.jl` uses 1025 unit columns per one-dimensional table, including
+  the static pole and both signs from 1e-5 through Λ. It compares the maximum
+  absolute errors on the original output grids for zero, one and two
+  independently provided moments. Fewer input samples do not change the
+  size of the underlying basis.
+- `slr3.jl` fits an eight-pole complex example with both time orders and
+  jointly normalized weights. It times eleven warmed native transforms per
+  direction, reporting the median. Construction times can include compilation.
+- `slr3_scan.jl` samples a 13 by 13 grid of log-Chebyshev extrema on each
+  of the three faces, giving 469 distinct nonnegative gap triples after
+  deduplication. Each column occupies one triangle. Reflection gives the
+  other triangle. Evaluation includes leakage into the unoccupied triangle.
+  Extra zero-weight points on each edge check one-sided peaks.
+
+For both three-point tests the forward error is a full Matsubara ℓ² error
+computed by Parseval from the time fit. The inverse is a time L² error.
+The integral over both triangles uses 17,787 interior quadrature points
+per triangle. The separate peak columns are sampled absolute time errors
+for the two fits. No continuous worst-case guarantee follows from the scans.
