@@ -50,6 +50,7 @@ the expensive custom SLR setups. CPU and Julia version are printed at startup.
 julia --project=. benchmark/slr_moments.jl > moments.csv
 julia --project=. benchmark/slr3.jl > three.csv
 julia --project=. benchmark/slr3_scan.jl > scan.csv
+julia --project=. benchmark/slr3_scan.jl --dense > dense.csv
 ```
 
 - `slr_moments.jl` uses 1025 unit columns per one-dimensional table, including
@@ -59,12 +60,21 @@ julia --project=. benchmark/slr3_scan.jl > scan.csv
   size of the underlying basis.
 - `slr3.jl` fits an eight-pole complex example with both time orders and
   jointly normalized weights. It times eleven warmed native transforms per
-  direction, reporting the median. Construction times can include compilation.
+  direction, reporting the median. FFB and BBB share a single basis for
+  each order, so its construction time and memory size repeat on both
+  rows. Construction times can include compilation.
 - `slr3_scan.jl` samples a 13 by 13 grid of log-Chebyshev extrema on each
   of the three faces, giving 469 distinct nonnegative gap triples after
   deduplication. Each column occupies one triangle. Reflection gives the
   other triangle. Evaluation includes leakage into the unoccupied triangle.
-  Extra zero-weight points on each edge check one-sided peaks.
+  Extra zero-weight points on each edge check one-sided peaks. The optional
+  `--dense` run uses 39 by 39 nodes per face (4447 distinct columns) and
+  three BLAS threads. The default scan and timings use one BLAS thread.
+
+In each run the two statistics use identical time nodes. Frequency counts
+include the positive and negative representatives, plus one DC sample for
+BBB. Extra boundary values are counted separately. Both scans assert
+that the two norms fall below 1e-8 for each channel and order.
 
 For both three-point tests the forward error is a full Matsubara ℓ² error
 computed by Parseval from the time fit. The inverse is a time L² error.

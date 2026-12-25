@@ -119,7 +119,9 @@ grids do not automatically hold for these constrained maps.
 ## Three-point functions on two time triangles
 
 `SLR3Basis` is experimental. It handles unamputated three-point functions
-of two independent fermionic times with the third insertion fixed at zero.
+with the third insertion fixed at zero. Choose two fermionic legs (FFB)
+or two bosonic legs (BBB) as the independent times. For FFB place the
+bosonic leg at zero and include any operator exchange sign in the samples.
 The gap cutoff in units of temperature is 1024, and the target is an
 empirical absolute L² error near 1e-8 per unit spectral column. Larger
 pointwise errors can occur close to edges. It is not an amputated vertex
@@ -130,16 +132,26 @@ using Lehmann
 b3 = SLR3Basis(β=2.0)
 t1,t2 = b3.τ[:,1],b3.τ[:,2]
 g = exp.(-t1 - 0.4 .* t2)
-f = tau2matfreq(b3,g)
-g2 = matfreq2tau(b3,f,[0.4 0.7; 1.5 0.3])
+f = tau2matfreq(b3,g,b3.mff)       # also the default
+h = tau2matfreq(b3,g,b3.mbb)
+t = [0.4 0.7; 1.5 0.3]
+g2 = matfreq2tau(b3,f,t)
+g3 = matfreq2tau(b3,h,t; m=b3.mbb)
 custom = tau2matfreq(b3,g,[1 -1; -3 1])
-@assert maximum(abs,g2 - exp.(-[0.4,1.5] - 0.4 .* [0.7,0.3])) < 1e-6
+@assert maximum(abs,g2 - exp.(-t[:,1] - 0.4 .* t[:,2])) < 1e-6
+@assert maximum(abs,g3 - exp.(-t[:,1] - 0.4 .* t[:,2])) < 1e-6
 ```
 
-A row of `b3.τ` contains two physical times. A row of `b3.m` contains
-two signed odd integers (k,l), corresponding to kπ/β and lπ/β. The third
-frequency is fixed by conservation. Both signs must be supplied for the
-inverse. Outputs are physical Fourier integrals with the factor β².
+Both transforms here use the same input function to illustrate the two
+Fourier conventions. In an application each correlator supplies its own
+values at the physical time pairs in `b3.τ`. Each row of `b3.mff` or
+`b3.mbb` holds signed integers (k,l) giving kπ/β and lπ/β. The third
+frequency is fixed by conservation. The original `b3.m` aliases `b3.mff`.
+
+Forward outputs can be any matrix of odd-odd pairs or any matrix of
+even-even pairs. For the inverse, provide the complete native grid in
+order, including both signs. The keyword `m=b3.mbb` selects BBB.
+The last BBB row is (0,0), included once. Outputs are physical Fourier integrals with the factor β².
 The two triangles may have independent complex coefficients. The caller
 includes all operator exchange signs in the input. To evaluate a time
 on the diagonal, choose a one-sided limit.
@@ -148,7 +160,11 @@ For t₁ > t₂ in units of β, the simplex coordinates are
 (1−t₁,t₁−t₂,t₂). Reflect both times by t → 1−t on the other triangle.
 For gaps (a,b,c), the ordered Fourier integral is the second divided
 difference of the exponential at −a, −b+iπk and −c+iπ(k+l). At k+l=0
-and a=c, a derivative supplies the confluent value. The common dictionary
+and a=c, a derivative supplies the confluent value. For BBB the same
+rule applies on k=0 and l=0. Near a triple coincidence at (0,0) a series
+avoids cancellation. The constant on both triangles is invisible to all
+nonzero even pairs. The inverse therefore restores its coefficient from
+the DC sample after fitting the other modes. The common dictionary
 has 1,837 gap triples. The factorization separates the even and odd
 combinations of the two reflected triangles, uses a truncated SVD of any
 known boundary observations, and solves weighted least squares in the
@@ -156,18 +172,23 @@ remaining subspace.
 
 ### Known boundary data
 
-| Constructor setting | 2D samples per input domain | Extra 1D values |
-|---|---:|---:|
-| `order=0` | 1720 | 0 |
-| `order=1` | 1560 | 132 |
-| `order=2` | 1480 | 240 |
+| Constructor setting | Shared time pairs | FFB frequency pairs | BBB frequency pairs | Extra 1D values |
+|---|---:|---:|---:|---:|
+| `order=0` | 1720 | 1720 | 1663 | 0 |
+| `order=1` | 1560 | 1560 | 1541 | 132 |
+| `order=2` | 1480 | 1480 | 1461 | 240 |
+
+Use only the grid for the input domain. With no supplied jumps the
+two channels share a time factorization. With jumps they use the same
+nodes but project different boundary conditions.
 
 For order 1 or 2 pass `jumps=J` in either direction. The required shape
 is `(length(b3.edge),3,b3.order)`. For each physical time u on `b3.edge`,
-the first slice contains these three functions in order.
+the first slice contains these three functions in order. Set s = +1 for
+FFB and s = −1 for BBB.
 
-1. G(β⁻,u) + G(0⁺,u)
-2. G(u,0⁺) + G(u,β⁻)
+1. G(β⁻,u) + s G(0⁺,u)
+2. G(u,0⁺) + s G(u,β⁻)
 3. G(u⁺,u) − G(u⁻,u)
 
 The second slice, if requested, uses the same three combinations applied to
@@ -186,8 +207,17 @@ g = ones(size(b3.τ,1))
 f = tau2matfreq(b3,g; jumps=J)
 back = matfreq2tau(b3,f; jumps=J)
 @assert maximum(abs,back .- 1) < 2e-5
+
+# A constant is periodic. All three BBB jumps and their derivatives vanish.
+J .= 0
+h = tau2matfreq(b3,g,b3.mbb; jumps=J)
+@assert all(iszero,h[1:end-1]) && h[end] == b3.β^2
+back = matfreq2tau(b3,h; m=b3.mbb,jumps=J)
+@assert maximum(abs,back .- 1) < 1e-12
 ```
 
-The 1D input cost matters. With second-order boundary data the sum
-1480 + 240 equals 1720. The reduction is useful when the boundary
-functions are already known or cheaper to evaluate.
+The 1D input cost matters. With both sets of boundary data the time
+input cost is 1480 + 240 = 1720. For BBB the frequency input cost
+is 1461 + 240 = 1701, compared with 1663 without boundary data.
+Use these variants when the boundary functions are already known,
+cheaper to evaluate, or important for controlling errors near edges.

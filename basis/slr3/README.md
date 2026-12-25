@@ -23,3 +23,20 @@ from those rows, without external SVD files. Truncation is relative to the
 leading singular value (1e-9 for the boundary, 1e-10 for the time solve,
 1e-10 for the unconstrained frequency solve and 3e-10 for the constrained
 frequency solve). These cutoffs are numerical choices for this table.
+
+## All-bosonic frequency grids
+
+`bbb0.csv`, `bbb1.csv` and `bbb2.csv` have 831, 770 and 730 non-DC
+representatives. Each (k,l) has k > 0 or k = 0 and l > 0. Append the
+negatives in the same order, then (0,0) once. The time and energy tables
+above are unchanged. For BBB use periodic differences on the endpoint
+edges. The three zero-frequency lines keep nonzero weight away from DC.
+
+The offline generator starts with 4680 candidate pairs and projects out
+the known boundary directions. It rescales the leading right singular
+vectors of the quadrature-weighted time matrix by σ^(-0.88). Pivoted QR
+selects rows of the weighted real and imaginary Fourier features together.
+To regenerate the three BBB files in a separate directory, run
+`julia --project=. basis/slr3/generate_bbb.jl /tmp/lehmann-bbb`.
+Numerically tied pivots may change across platforms. The package reads
+the committed tables and does not run the generator at construction.

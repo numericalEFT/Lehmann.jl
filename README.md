@@ -45,7 +45,9 @@ recovered = matfreq2tau(b, gb, b.mb)
 
 Use `slr_moments` to substitute exact high-frequency moments for one or two
 samples. The experimental `SLR3Basis` supports unamputated three-point
-correlators with two fermionic times and optional boundary observations.
+correlators with two fermionic legs (FFB) or three bosonic legs (BBB).
+Both share `b.τ`, with separate frequency grids `b.mff` and `b.mbb` and
+optional boundary observations.
 See the [SLR manual](docs/src/manual/slr.md) for the input conventions and
 [benchmarks](benchmark/README.md) for reproducible comparisons.
 

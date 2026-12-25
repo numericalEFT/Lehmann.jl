@@ -6,20 +6,61 @@ function _slr3_time(x, gaps)
     return exp.(-(x * transpose(gaps)))
 end
 
+# d is exp(-a) - (-1)^m exp(-b). Take the derivative at a repeated node.
+@inline function _slr3_pair(a,b,m,d)
+    a == b && m == 0 && return complex(exp(-a))
+    return d / complex(b-a,-π*m)
+end
+@inline _slr3_delta(a,b) = -sign(b-a)*exp(-min(a,b))*expm1(-abs(b-a))
+
+# DC is a real second divided difference. With clustered arguments expand
+# exp[0,-x,-y] as Σ h_n(-x,-y)/(n+2)! in complete homogeneous polynomials.
+function _slr3_dc(a,b,c)
+    lo,hi = minmax(a,b)
+    lo,mid,hi = min(lo,c),clamp(c,lo,hi),max(hi,c)
+    x,y = mid-lo,hi-lo
+    if y < 0.5
+        s,h,p,f = 0.5,1.0,1.0,0.5
+        for n in 1:16
+            p *= -x
+            h = p-y*h
+            f /= n+2
+            s += f*h
+        end
+        return exp(-lo)*s
+    end
+    h1(t) = iszero(t) ? 1.0 : -expm1(-t)/t
+    return exp(-lo)*(h1(x) - exp(-x)*h1(y-x))/y
+end
+
+function _slr3_isbose(m)
+    size(m,2) == 2 && !isempty(m) || throw(ArgumentError("expected frequency pairs"))
+    all(isodd,m) && return false
+    all(iseven,m) && return true
+    throw(ArgumentError("use either odd-odd (FFB) or even-even (BBB) pairs"))
+end
+
 # Second divided difference of exp at -a, -b+iπk, -c+iπ(k+l).
-# k and l are odd. Only the first and last arguments can coalesce.
+# Use a nonzero frequency difference as the outer denominator whenever possible.
 function _slr3_fourier(m, gaps)
-    size(m,2) == 2 && all(isodd,m) || throw(ArgumentError("expected pairs of odd integers"))
+    bose = _slr3_isbose(m)
     D = Matrix{ComplexF64}(undef, size(m,1), size(gaps,1))
     for j in axes(gaps,1)
-        a,b,c = gaps[j,1], gaps[j,2], gaps[j,3]
-        bc = exp(-b) + exp(-c)
-        δ = c-a
-        diff = -sign(δ) * exp(-min(a,c)) * expm1(-abs(δ))
+        a,b,c = gaps[j,1],gaps[j,2],gaps[j,3]
+        ac = _slr3_delta(a,c)
+        ab = bose ? _slr3_delta(a,b) : 0.0
+        bc = bose ? _slr3_delta(b,c) : -(exp(-b)+exp(-c))
         for i in axes(m,1)
             k,l = m[i,1],m[i,2]
-            h = k == -l && δ == 0 ? exp(-a) : diff / complex(δ, -π*(k+l))
-            D[i,j] = (h + bc / complex(c-b,-π*l)) / complex(b-a,-π*k)
+            if k != 0
+                h = _slr3_pair(a,c,k+l,ac) - _slr3_pair(b,c,l,bc)
+                D[i,j] = h / complex(b-a,-π*k)
+            elseif l != 0
+                h = _slr3_pair(a,b,0,ab) - _slr3_pair(b,c,l,bc)
+                D[i,j] = h / complex(c-a,-π*l)
+            else
+                D[i,j] = _slr3_dc(a,b,c)
+            end
         end
     end
     return D
@@ -27,9 +68,9 @@ end
 
 # Edges are ordered by first time, second time, and diagonal. The reflected
 # triangle reverses the diagonal jump and every first derivative.
-_slr3_sign(edge,j) = (edge == 3 ? -1 : 1) * (-1)^j
+_slr3_sign(edge,j,bose) = (bose || edge == 3 ? -1 : 1) * (-1)^j
 
-function _slr3_boundary(gaps, z, order, sign)
+function _slr3_boundary(gaps, z, order, sign, bose)
     q = length(z)
     B = Matrix{Float64}(undef,3q*order,size(gaps,1))
     for i in axes(gaps,1)
@@ -37,7 +78,7 @@ function _slr3_boundary(gaps, z, order, sign)
         edges = ((b,c,b-a),(a,b,b-c),(a,c,a-b))
         for j in 0:order-1, e in 1:3
             u,v,d = edges[e]
-            s = sign*_slr3_sign(e,j)
+            s = sign*_slr3_sign(e,j,bose)
             for (k,t) in enumerate(z)
                 B[(3j+e-1)*q+k,i] = (d/1024)^j *
                     (exp(-(1-t)*u-t*v) + s*exp(-t*u-(1-t)*v))/2
@@ -85,15 +126,25 @@ function _slr3_solve(f, y, z)
     return complex.(c[:,1],c[:,2])
 end
 
+struct _SLR3Channel
+    cosine::Matrix{Float64}
+    sine::Matrix{Float64}
+    timefits::NTuple{2,_SLR3Fit}
+    freqfits::NTuple{2,_SLR3Fit}
+end
+
 """
     SLR3Basis(; β=1.0, order=0)
 
-Experimental three-point basis for two independent fermionic times, β Euv ≤
-1024. Both time orders and both frequency signs are sampled. Each row of
-`b.τ` is a physical time pair, each row of `b.m` a pair of odd labels in
-units of π/β. Use order 0 without extra data, 1 with three known jump
-functions, or 2 with their first derivative jumps too. Sample the supplied
-boundary data at `b.edge`. The accuracy is empirical in the L² norm.
+Experimental unamputated three-point basis for β Euv ≤ 1024. Both
+statistics share the time pairs `b.τ` and the gap dictionary. Use `b.mff`
+(two fermionic legs, also `b.m`) or `b.mbb` (all bosonic) for frequency
+pairs in units of π/β. The last row of `b.mbb` is the unique DC sample.
+
+Use order 0 without extra data, 1 with three known jump functions, or 2
+with their first derivative jumps too. Sample the boundary data at `b.edge`.
+The two endpoint jumps use sums for FFB and differences for BBB. See the
+manual for the signs. Accuracy is empirical in the L² norm.
 
 Construction factors the sampling matrices. Reuse the basis for many inputs.
 """
@@ -101,18 +152,43 @@ struct SLR3Basis
     β::Float64
     order::Int
     τ::Matrix{Float64}
-    m::Matrix{Int}
+    m::Matrix{Int}  # Original FFB spelling, aliases mff.
+    mff::Matrix{Int}
+    mbb::Matrix{Int}
     edge::Vector{Float64}
     gaps::Matrix{Float64}
     T::Matrix{Float64}
-    cosine::Matrix{Float64}
-    sine::Matrix{Float64}
-    timefits::NTuple{2,_SLR3Fit}
-    freqfits::NTuple{2,_SLR3Fit}
+    dc::Vector{Float64}
+    ff::_SLR3Channel
+    bb::_SLR3Channel
 end
 
 function Base.show(io::IO, b::SLR3Basis)
-    print(io, "SLR3Basis(β=$(b.β), order=$(b.order)) with $(size(b.τ,1)) sample pairs")
+    print(io, "SLR3Basis(β=$(b.β), order=$(b.order)) with $(size(b.τ,1)) time, ",
+          "$(size(b.mff,1)) FFB and $(size(b.mbb,1)) BBB pairs")
+end
+
+function _slr3_weight(m,bose)
+    k,l = m[:,1],m[:,2]
+    # DC is fitted separately. Keep positive weights on all other zero lines.
+    transfer = bose ? abs.(k+l) : 1 .+ abs.(k+l)
+    small = min.(abs.(k),abs.(l),transfer)
+    return max.(abs.(k),abs.(l)) .* max.(1,small)
+end
+
+function _slr3_channel(g,z,order,T,wt,m,bose,shared=nothing)
+    D = _slr3_fourier(m,g)
+    cosine, sine = real(D), imag(D)
+    wf = sqrt.(_slr3_weight(m,bose))
+    sides = map(s -> _slr3_constraints(_slr3_boundary(g,z,order,s,bose)), (1,-1))
+    if isnothing(shared)
+        positive = _slr3_factor(T,wt,sides[1]...,1e-10)
+        negative = order == 0 ? positive : _slr3_factor(T,wt,sides[2]...,1e-10)
+        shared = (positive,negative)
+    end
+    fc = order == 0 ? 1e-10 : 3e-10
+    f = (_slr3_factor(cosine,wf,sides[1]...,fc), _slr3_factor(sine,wf,sides[2]...,fc))
+    return _SLR3Channel(cosine,sine,shared,f)
 end
 
 function SLR3Basis(; β::Real=1.0, order::Integer=0)
@@ -127,22 +203,18 @@ function SLR3Basis(; β::Real=1.0, order::Integer=0)
     m = Int.(grid[:,4:5])
     z = order == 0 ? Float64[] : vec(_slr3_read("edge$order"))
     T = _slr3_time(x,g)
-    D = _slr3_fourier(m,g)
-    cosine, sine = real(D), imag(D)
     sorted = sort(x,dims=2)
     wt = sqrt.((sorted[:,1] .+ 1/1024) .* (sorted[:,2] .+ 1/1024))
-    k,l = m[:,1],m[:,2]
-    wf = sqrt.(max.(abs.(k),abs.(l)) .* min.(abs.(k),abs.(l),1 .+ abs.(k+l)))
-    sides = map(s -> _slr3_constraints(_slr3_boundary(g,z,order,s)), (1,-1))
-    positive = _slr3_factor(T,wt,sides[1]...,1e-10)
-    negative = order == 0 ? positive : _slr3_factor(T,wt,sides[2]...,1e-10)
-    fc = order == 0 ? 1e-10 : 3e-10
-    f = (_slr3_factor(cosine,wf,sides[1]...,fc), _slr3_factor(sine,wf,sides[2]...,fc))
-    return SLR3Basis(β,order,β .* [t; 1 .- t],[m; -m],β .* [z; 1 .- z],
-                     g,T,cosine,sine,(positive,negative),f)
+    even = Int.(_slr3_read("bbb$order"))
+    ff = _slr3_channel(g,z,order,T,wt,m,false)
+    bb = _slr3_channel(g,z,order,T,wt,even,true,order == 0 ? ff.timefits : nothing)
+    dc = vec(real(_slr3_fourier([0 0],g)))
+    mff = [m; -m]
+    return SLR3Basis(β,order,β .* [t; 1 .- t],mff,mff,[even; -even; 0 0],
+                     β .* [z; 1 .- z],g,T,dc,ff,bb)
 end
 
-function _slr3_side(b,jumps,sign)
+function _slr3_side(b,jumps,sign,bose)
     if b.order == 0
         isnothing(jumps) || throw(ArgumentError("order 0 takes no jumps"))
         return ComplexF64[]
@@ -153,38 +225,55 @@ function _slr3_side(b,jumps,sign)
         throw(DimensionMismatch("expected jumps with size $expected"))
     z = Array{ComplexF64}(undef,q,3,b.order)
     for j in 0:b.order-1, e in 1:3
-        s = sign*_slr3_sign(e,j)
+        s = sign*_slr3_sign(e,j,bose)
         z[:,e,j+1] = (b.β/1024)^j .* (jumps[1:q,e,j+1] + s*jumps[q+1:end,e,j+1]) ./ 2
     end
     return vec(z)
 end
 
-function _slr3_fit(b, values, jumps, timeinput)
-    n = size(b.T,1)
-    length(values) == 2n || throw(DimensionMismatch("expected $(2n) samples"))
-    a,c = values[1:n],values[n+1:end]
+function _slr3_fit(b, values, jumps, timeinput, bose=false)
+    channel = bose ? b.bb : b.ff
+    n = timeinput ? size(b.T,1) : size(channel.cosine,1)
+    expected = !timeinput && bose ? 2n+1 : 2n
+    length(values) == expected || throw(DimensionMismatch("expected $expected samples"))
+    a,c = values[1:n],values[n+1:2n]
     y = timeinput ? (a+c,a-c) : ((a+c)/(2*b.β^2),(a-c)/(2im*b.β^2))
-    fits = timeinput ? b.timefits : b.freqfits
-    plus = _slr3_solve(fits[1],y[1],_slr3_side(b,jumps,1))
-    minus = _slr3_solve(fits[2],y[2],_slr3_side(b,jumps,-1))
+    fits = timeinput ? channel.timefits : channel.freqfits
+    # The first gap triple is zero. Its symmetric combination is constant,
+    # invisible to every non-DC even pair and to all periodic jumps.
+    offset = timeinput && bose ? y[1][1] : 0.0
+    timeinput && bose && (y[1] .-= offset)
+    plus = _slr3_solve(fits[1],y[1],_slr3_side(b,jumps,1,bose))
+    minus = _slr3_solve(fits[2],y[2],_slr3_side(b,jumps,-1,bose))
+    if bose
+        plus[1] += timeinput ? offset : 2*(values[end]/b.β^2 - dot(b.dc,plus))
+    end
     return [(plus+minus)/2 (plus-minus)/2]
 end
 
-"""Transform three-point values on b.τ to odd frequency pairs, including the β² factor."""
+"""Transform samples on b.τ to FFB (default) or BBB pairs in units of π/β."""
 function tau2matfreq(b::SLR3Basis, values::AbstractVector, m::AbstractMatrix{<:Integer}=b.m; jumps=nothing)
-    c = _slr3_fit(b,values,jumps,true)
-    if m === b.m
-        u = _slr3_mul(b.cosine,c[:,1]+c[:,2])
-        v = im .* _slr3_mul(b.sine,c[:,1]-c[:,2])
-        return b.β^2 .* [u+v; u-v]
+    bose = _slr3_isbose(m)
+    c = _slr3_fit(b,values,jumps,true,bose)
+    if m === b.mff || m === b.mbb
+        channel = bose ? b.bb : b.ff
+        plus = c[:,1]+c[:,2]
+        u = _slr3_mul(channel.cosine,plus)
+        v = im .* _slr3_mul(channel.sine,c[:,1]-c[:,2])
+        result = [u+v; u-v]
+        bose && push!(result,dot(b.dc,plus))
+        return b.β^2 .* result
     end
     D = _slr3_fourier(m,b.gaps)
     return b.β^2 .* (D*c[:,1] + conj.(D)*c[:,2])
 end
 
-"""Reconstruct the two ordered triangles from both frequency signs on b.m."""
-function matfreq2tau(b::SLR3Basis, values::AbstractVector, τ::AbstractMatrix{<:Real}=b.τ; jumps=nothing)
-    c = _slr3_fit(b,values,jumps,false)
+"""Reconstruct both time orders from native samples on m=b.mff or m=b.mbb."""
+function matfreq2tau(b::SLR3Basis, values::AbstractVector, τ::AbstractMatrix{<:Real}=b.τ;
+                     m=b.mff, jumps=nothing)
+    bose = m == b.mbb
+    bose || m == b.mff || throw(ArgumentError("frequency input must use b.mff or b.mbb in order"))
+    c = _slr3_fit(b,values,jumps,false,bose)
     τ === b.τ && return vec(_slr3_mul(b.T,c))
     size(τ,2) == 2 && all(t -> 0 <= t <= b.β,τ) ||
         throw(ArgumentError("expected two times in [0, β] per row"))
