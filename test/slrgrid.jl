@@ -6,7 +6,7 @@ using Lehmann, Test, FastGaussQuadrature, LinearAlgebra
         @test_throws ArgumentError SLRGrid(512,x,1e-8)
         @test_throws ArgumentError SLRGrid(512,2,x)
     end
-    @test_throws ArgumentError SLRGrid(512,2,1e-8; npoint=4)
+    @test_throws ArgumentError SLRGrid(512,2,1e-8; npoint=5)
     @test_throws ArgumentError SLRGrid(513,2,1e-8; npoint=3)
     @test_throws ArgumentError SLRGrid(512,2,1e-9; npoint=3)
     @test_throws ArgumentError SLRGrid(50001,2,1e-8)

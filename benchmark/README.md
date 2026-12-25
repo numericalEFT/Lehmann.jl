@@ -89,3 +89,37 @@ integer table across FFB, BBB and a common auxiliary transform.
 It includes the selected points, generator, analytic checks, and a
 comparison of several prefix lengths. The three-point `SLRGrid` constructor
 uses the full 1600-row table at the auxiliary shift.
+
+## Four-point checks
+
+```sh
+julia --project=. benchmark/slr4.jl
+julia --project=. benchmark/slr4_dimer.jl
+```
+
+The [four-point scan](slr4.jl) uses 1295 gap quadruples per table,
+including Chebyshev grids, random gaps, coincident gaps and boundary
+probes. The quadrature uses 22³ points per tetrahedron. The forward
+error is the time fit error, equal by Parseval to the normalized full
+Fourier ℓ² error in exact arithmetic. The inverse starts from analytic
+Fourier samples. The error includes leakage into all other orders using
+Parseval on the three cyclic modes. This is a finite scan of normalized
+columns. It gives no worst-case guarantee over continuous parameters.
+
+| Λ | Maximum forward error | Maximum inverse error | Peak time error on a separable round trip |
+|---:|---:|---:|---:|
+| 10 | 5.24e-11 | 5.44e-10 | 4.18e-8 |
+| 16 | 4.68e-11 | 9.63e-10 | 1.11e-7 |
+| 32 | 9.62e-11 | 4.01e-9 | 4.36e-7 |
+
+The peak column uses a separate test with β = 2 and a separable exponential
+on the whole cube. It reports the largest absolute error at a time node.
+All values above were obtained with Julia 1.11.5 and four BLAS threads.
+
+The [Hubbard dimer](slr4_dimer.jl) uses a direct thermal trace with hopping
+1, interaction 4 and the full energy span scaled to 10. All six orders
+include the fermionic exchange sign. At (1,−1,3,−3)π/β independent
+16³-point quadrature per order gives −0.018311778044687 + 0.002814164981047i
+in dimensionless units. Absolute errors were 1.37e-13 for direct output
+and 2.63e-13 via the auxiliary grid. The time round trip had L² error
+4.91e-11 on the independent quadrature grid.

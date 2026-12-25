@@ -23,27 +23,28 @@ bb = tau2matfreq(g3, y, [0 0; -2 2])
 @assert maximum(abs, back - y) < 5e-5
 ```
 
-| Property | Two points (default) | Three points (experimental) |
-|---|---|---|
-| `g.τ` | Physical times | Physical time pairs in both orders |
-| `g.ω` | Physical poles | Physical energy-gap triples, one gap fixed to zero |
-| `g.n` | Integer indices | Integer index pairs |
-| `g.m` | Even labels `2g.n` | Auxiliary labels `2g.n .+ 0.5` |
-| `g.ωn` | `g.m .* (π/β)` | `g.m .* (π/β)` on each leg |
+| Property | Two points (default) | Three points | Four points |
+|---|---|---|---|
+| `g.τ` | Physical times | Time pairs in both orders | Time triples in all six orders |
+| `g.ω` | Physical poles | Energy-gap triples | Energy-gap quadruples |
+| `g.n` | Integer indices | Integer pairs | Integer triples |
+| `g.m` | Even labels `2g.n` | `2g.n .+ 0.5` | `2g.n .+ 0.5` |
+| `g.ωn` | `g.m .* (π/β)` | `g.m .* (π/β)` | `g.m .* (π/β)` |
 
 The two-argument transforms map between `g.τ` and `g.ωn`. Two points
 use the even grid by default, including the constant mode. Pass `g2.mf`
 explicitly in both directions for physical fermionic data.
-Three points use one shifted Fourier basis for either statistics. Its
+Three and four points each use a shifted basis shared by both statistics. Its
 coefficients cannot be relabeled as physical Matsubara samples. Request
-physical output using odd-odd (FFB) or even-even (BBB) integer pairs
+three-point physical output using odd-odd (FFB) or even-even (BBB) integer pairs
 in units of π/β, as shown above. For physical three-point input or known
 jumps, use `SLR3Basis` below.
 
 The accuracy argument `rtol` selects an absolute target per unit spectral
-column, with Fourier integrals divided by β or β² when assessing error.
+column, with Fourier integrals divided by `β^(npoint-1)` when assessing error.
 `g.Λ` and `g.atol` describe the selected table. The three-point case has
-one table for β Euv ≤ 1024 and rtol ≥ 1e-8. Its L² target is empirical.
+one table for β Euv ≤ 1024 and rtol ≥ 1e-8. Four points have three tables
+up to β Euv = 32 and rtol ≥ 1e-8. Both L² targets are empirical.
 Errors at individual points can be larger. Reuse the grid to amortize
 factorization. Unsupported orders and parameters raise `ArgumentError`.
 
@@ -270,3 +271,55 @@ input cost is 1480 + 240 = 1720. For BBB the frequency input cost
 is 1461 + 240 = 1701, compared with 1663 without boundary data.
 Use these variants when the boundary functions are already known,
 cheaper to evaluate, or important for controlling errors near edges.
+
+## Four-point functions
+
+`npoint=4` handles an unamputated correlator with the fourth insertion
+fixed at zero. Supply one real or complex value per row of `g.τ`. Include
+all exchange signs in the samples. The six open time orders can carry
+independent weights. For a requested time on an equal-time plane choose
+a one-sided limit. Contact terms or known high-frequency tails require
+separate treatment.
+
+```julia
+using Lehmann
+
+g4 = SLRGrid(5, 2.0, 1e-8; npoint=4)
+y4 = exp.(-(g4.τ * [1.5, 1.0, 0.75]) / g4.β)
+aux4 = tau2matfreq(g4, y4)
+back4 = matfreq2tau(g4, aux4)
+t4 = [0.2 0.7 1.5; 1.7 0.4 1.3]
+custom4 = matfreq2tau(g4, aux4, t4)
+
+ffff = matfreq2matfreq(g4, aux4, [1 -1 3; 3 1 -1])
+bbbb = tau2matfreq(g4, y4, [0 0 0; 2 -2 0])
+mixed = tau2matfreq(g4, y4, [1 -1 0])
+@assert maximum(abs, back4 - y4) < 1e-5
+@assert maximum(abs, custom4 - exp.(-(t4 * [1.5, 1.0, 0.75])/g4.β)) < 1e-6
+```
+
+For physical output, each row contains three signed integer labels in
+units of π/β. The fourth label is minus their sum. For example, the row
+`[1 -1 3]` gives the four fermionic labels (1,−1,3,−3). The forward integral
+uses a positive phase and includes β³. The inverse requires all auxiliary
+triples in the order of `g.ωn`. Its half-integer frequencies differ from
+the physical Matsubara frequencies. Direct inversion of physical samples
+is currently unavailable for four points.
+
+| Selected Λ | Time triples | Auxiliary triples | Gap quadruples per order | Grid storage |
+|---:|---:|---:|---:|---:|
+| 10 | 4680 | 3774 | 690 | 90 MB |
+| 16 | 6960 | 5578 | 1050 | 198 MB |
+| 32 | 11400 | 12785 | 1740 | 700 MB |
+
+The constructor uses the smallest table covering β Euv. The times and
+frequencies are lists of triples, so a single correlator uses vectors of
+the indicated lengths. The gap dictionary has one zero entry or more per
+row. On a reflected order its coordinates refer to the reflected times.
+Grid storage is the retained size from `Base.summarysize`. Construction
+needs additional temporary memory for the factorizations. Reuse the grid.
+
+The target is absolute L² error per unit spectral column. Finite scans
+include gaps at the cutoff, repeated gaps and random gaps. Peak errors
+can exceed 1e-8. No uniform bound over the continuous gap domain, noisy
+data, relative errors or amputated vertices follows from these checks.

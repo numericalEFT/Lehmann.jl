@@ -10,10 +10,12 @@ Use `tau2matfreq(g, values)` and `matfreq2tau(g, samples)` on `g.τ` and
 `g.ωn`. The default two-point grid uses even labels `g.m = 2g.n` including
 DC. Pass `g.mf` explicitly for physical fermion samples.
 
-The experimental three-point grid uses auxiliary pairs `g.m = 2g.n + 1/2`
-in units of π/β. Pass odd-odd or even-even integer pairs to `tau2matfreq`
-or `matfreq2matfreq` for physical output. Only the unconstrained table for
-β Euv ≤ 1024 and rtol ≥ 1e-8 is available. Its L² accuracy is empirical.
+The experimental three- and four-point grids use auxiliary frequency
+labels `g.m = 2g.n .+ 0.5` in units of π/β. For physical output pass
+odd-odd or even-even integer pairs (three points) or integer triples
+(four points) to `tau2matfreq` or `matfreq2matfreq`. These grids support
+rtol ≥ 1e-8 and β Euv ≤ 1024 or 32, respectively. The L² targets are
+empirical. Reuse the factorization for multiple inputs.
 """
 function SLRGrid(Euv::Real, β::Real, rtol::Real; npoint::Integer=2)
     β = Float64(β)
@@ -21,7 +23,8 @@ function SLRGrid(Euv::Real, β::Real, rtol::Real; npoint::Integer=2)
     all(x -> isfinite(x) && x > 0, (Λ, β, rtol)) ||
         throw(ArgumentError("Euv, β, β Euv and rtol must be positive and finite"))
     npoint == 2 && return SLRBasis(Λ,rtol; β=β)
-    npoint == 3 || throw(ArgumentError("npoint must be 2 or 3"))
+    npoint == 4 && return _slr4grid(β,Λ,rtol)
+    npoint == 3 || throw(ArgumentError("npoint must be 2, 3 or 4"))
     Λ <= 1024 && rtol >= 1e-8 ||
         throw(ArgumentError("three-point SLR covers β Euv ≤ 1024 and rtol ≥ 1e-8"))
     gaps,τ,_,_,T,wt = _slr3_nodes(β,0)
@@ -58,14 +61,14 @@ function Base.getproperty(g::SLRGrid{N}, key::Symbol) where N
         key === :n && return g.mb .÷ 2
     else
         key === :ω && return g.gaps ./ g.β
-        key === :Λ && return 1024
-        key === :atol && return 1e-8
+        N == 3 && key === :Λ && return 1024
+        N == 3 && key === :atol && return 1e-8
     end
     return getfield(g,key)
 end
 
 function Base.propertynames(g::SLRGrid{N}, private::Bool=false) where N
-    extra = N == 2 ? (:m,:n) : (:ω,:Λ,:atol)
+    extra = N == 2 ? (:m,:n) : N == 3 ? (:ω,:Λ,:atol) : (:ω,)
     return (fieldnames(typeof(g))..., :npoint, :ωn, extra...)
 end
 

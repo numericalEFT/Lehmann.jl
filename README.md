@@ -38,6 +38,7 @@ to `npoint - 1`. The grid selects the sample count.
 using Lehmann
 g2 = SLRGrid(512, 2.0, 1e-8)             # two-point function
 g3 = SLRGrid(512, 2.0, 1e-8; npoint=3)   # three-point function
+g4 = SLRGrid(5, 2.0, 1e-8; npoint=4)     # four-point function
 y = exp.(-g3.τ[:,1] - 0.4 .* g3.τ[:,2])
 aux = tau2matfreq(g3, y)
 back = matfreq2tau(g3, aux)
@@ -49,8 +50,11 @@ The two-point default uses the even grid including DC. For physical
 fermions pass `g2.mf` to both transforms. The experimental three-point
 grid uses 1600 auxiliary Fourier pairs shared by both statistics.
 Its absolute L² target is empirical for normalized spectra with β Euv ≤ 1024
-and rtol ≥ 1e-8. Use `SLR3Basis` for physical frequency **input** or known
-boundary jumps and `slr_moments` for known two-point moments.
+and rtol ≥ 1e-8. The experimental four-point grid covers β Euv ≤ 32
+at the same empirical target. It samples all six time orders. The inverse
+takes auxiliary Fourier triples and physical output takes integer triples.
+Use `SLR3Basis` for physical three-point frequency input or known boundary
+jumps and `slr_moments` for known two-point moments.
 
 See the [SLR manual](docs/src/manual/slr.md) for the input conventions and
 [benchmarks](benchmark/README.md) for reproducible comparisons.
