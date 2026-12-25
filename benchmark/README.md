@@ -81,3 +81,10 @@ computed by Parseval from the time fit. The inverse is a time L² error.
 The integral over both triangles uses 17,787 interior quadrature points
 per triangle. The separate peak columns are sampled absolute time errors
 for the two fits. No continuous worst-case guarantee follows from the scans.
+
+## Common three-point Fourier grid
+
+The [unified grid experiment](unified3/README.md) shares a single
+integer table across FFB, BBB and a common auxiliary transform.
+It includes the selected points, generator, analytic checks, and a
+comparison of several prefix lengths. The production defaults are unchanged.
