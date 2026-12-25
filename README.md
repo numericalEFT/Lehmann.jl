@@ -28,26 +28,30 @@ We provide the following components to ease the numerical manipulation of the Gr
 
 This package has been registered. So, type `import Pkg; Pkg.add("Lehmann")` in the Julia REPL to install.
 
-## Unified two-point SLR
+## Simplex Lehmann grids
 
-For noiseless data a single [simplex basis](docs/src/manual/slr.md) supports
-both statistics. The integer SLR frequency label `m` means `mπ/β`.
-The two grids include both signs and the bosonic grid includes zero.
+Use `SLRGrid(Euv, β, rtol; npoint=2)` with a physical energy cutoff.
+The number of operator insertions sets the number of independent times
+to `npoint - 1`. The grid selects the sample count.
 
 ```julia
 using Lehmann
-b = SLRBasis(10_000, 1e-6; β=1.0)
-gτ = exp.(-5.88 .* b.τ)
-gf = tau2matfreq(b, gτ, b.mf)
-gb = tau2matfreq(b, gτ, b.mb)
-recovered = matfreq2tau(b, gb, b.mb)
+g2 = SLRGrid(512, 2.0, 1e-8)             # two-point function
+g3 = SLRGrid(512, 2.0, 1e-8; npoint=3)   # three-point function
+y = exp.(-g3.τ[:,1] - 0.4 .* g3.τ[:,2])
+aux = tau2matfreq(g3, y)
+back = matfreq2tau(g3, aux)
+ff = matfreq2matfreq(g3, aux, [1 -1; -3 1])
+bb = matfreq2matfreq(g3, aux, [0 0; -2 2])
 ```
 
-Use `slr_moments` to substitute exact high-frequency moments for one or two
-samples. The experimental `SLR3Basis` supports unamputated three-point
-correlators with two fermionic legs (FFB) or three bosonic legs (BBB).
-Both share `b.τ`, with separate frequency grids `b.mff` and `b.mbb` and
-optional boundary observations.
+The two-point default uses the even grid including DC. For physical
+fermions pass `g2.mf` to both transforms. The experimental three-point
+grid uses 1600 auxiliary Fourier pairs shared by both statistics.
+Its absolute L² target is empirical for normalized spectra with β Euv ≤ 1024
+and rtol ≥ 1e-8. Use `SLR3Basis` for physical frequency **input** or known
+boundary jumps and `slr_moments` for known two-point moments.
+
 See the [SLR manual](docs/src/manual/slr.md) for the input conventions and
 [benchmarks](benchmark/README.md) for reproducible comparisons.
 

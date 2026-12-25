@@ -87,4 +87,5 @@ for the two fits. No continuous worst-case guarantee follows from the scans.
 The [unified grid experiment](unified3/README.md) shares a single
 integer table across FFB, BBB and a common auxiliary transform.
 It includes the selected points, generator, analytic checks, and a
-comparison of several prefix lengths. The production defaults are unchanged.
+comparison of several prefix lengths. The three-point `SLRGrid` constructor
+uses the full 1600-row table at the auxiliary shift.

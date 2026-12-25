@@ -1,5 +1,54 @@
 # Simplex Lehmann representations
 
+## Choosing the number of insertions
+
+`SLRGrid(Euv, β, rtol; npoint=2)` takes the physical cutoff and forms
+Λ = β Euv. After fixing the last insertion at time zero, each sample has
+`npoint - 1` time or frequency coordinates. A three-point row is a pair
+of coordinates, so 1600 rows require 1600 sampled values.
+
+```julia
+using Lehmann
+
+g2 = SLRGrid(512, 2.0, 1e-8)
+g3 = SLRGrid(512, 2.0, 1e-8; npoint=3)
+@assert g2.npoint == 2 && size(g3.τ) == (1720, 2)
+@assert size(g3.ω) == (1837, 3) && size(g3.n) == (1600, 2)
+
+y = exp.(-g3.τ[:,1] - 0.4 .* g3.τ[:,2])
+aux = tau2matfreq(g3, y)
+back = matfreq2tau(g3, aux)
+ff = matfreq2matfreq(g3, aux, [1 -1; -3 1])
+bb = tau2matfreq(g3, y, [0 0; -2 2])
+@assert maximum(abs, back - y) < 5e-5
+```
+
+| Property | Two points (default) | Three points (experimental) |
+|---|---|---|
+| `g.τ` | Physical times | Physical time pairs in both orders |
+| `g.ω` | Physical poles | Physical energy-gap triples, one gap fixed to zero |
+| `g.n` | Integer indices | Integer index pairs |
+| `g.m` | Even labels `2g.n` | Auxiliary labels `2g.n .+ 0.5` |
+| `g.ωn` | `g.m .* (π/β)` | `g.m .* (π/β)` on each leg |
+
+The two-argument transforms map between `g.τ` and `g.ωn`. Two points
+use the even grid by default, including the constant mode. Pass `g2.mf`
+explicitly in both directions for physical fermionic data.
+Three points use one shifted Fourier basis for either statistics. Its
+coefficients cannot be relabeled as physical Matsubara samples. Request
+physical output using odd-odd (FFB) or even-even (BBB) integer pairs
+in units of π/β, as shown above. For physical three-point input or known
+jumps, use `SLR3Basis` below.
+
+The accuracy argument `rtol` selects an absolute target per unit spectral
+column, with Fourier integrals divided by β or β² when assessing error.
+`g.Λ` and `g.atol` describe the selected table. The three-point case has
+one table for β Euv ≤ 1024 and rtol ≥ 1e-8. Its L² target is empirical.
+Errors at individual points can be larger. Reuse the grid to amortize
+factorization. Unsupported orders and parameters raise `ArgumentError`.
+
+## Two-point functions
+
 Use one `SLRBasis` to sample two-point functions at a physical inverse
 temperature `β`. The dimensionless cutoff is `Λ = β * Euv`. The time samples
 are the coefficients in a cardinal basis, so no intermediate vector of
@@ -26,7 +75,7 @@ interpolated = tau2tau(b, gτ, t)
 This example projects one test function onto two Fourier grids. Each physical
 correlator has its own spectral weights and boundary conditions.
 
-## Conventions
+### Conventions
 
 - `b.τ` runs from 0 to β, including the one-sided limits. `b.ω` contains the
   physical poles, including zero. Treat the basis and its vectors as read-only.
@@ -40,7 +89,7 @@ correlator has its own spectral weights and boundary conditions.
   vectors for time outputs and integer vectors for frequency outputs.
   `matfreq2matfreq(b, gf, m_out, b.mf)` uses the shared time coordinates.
 
-## Repeated transforms
+### Repeated transforms
 
 The constructor loads both directions for both statistics. For a different
 output grid, the first matrix construction can be much more expensive.
@@ -55,7 +104,7 @@ B = slr_matrix(b, b.mb, t)
 G = B * gb
 ```
 
-## Accuracy and scope
+### Accuracy and scope
 
 For t = τ/β and x = βω, the kernel is
 `K(t,x) = exp(-t max(x,0) - (1-t) max(-x,0))`.
@@ -80,7 +129,7 @@ process-wide precision, build these maps before starting other BigFloat work
 on concurrent threads. The input grid is fixed. For noisy fits, constrained fits and
 particle-hole reductions use the existing DLR interface.
 
-## Supplying one or two known two-point moments
+### Supplying one or two known two-point moments
 
 For the time convention used here, write s = (-1)^m. The leading moments
 are M₀ = G(0⁺) − s G(β⁻) and M₁ = −G′(0⁺) + s G′(β⁻), where the derivative

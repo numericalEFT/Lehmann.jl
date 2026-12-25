@@ -1,8 +1,9 @@
 # One Fourier grid for three-point SLR
 
 This experiment uses the existing 1720 time pairs and 1837 gap triples for
-order 0, with β times the gap cutoff at most 1024. It loads separately so
-that no package defaults or public types change.
+order 0, with β times the gap cutoff at most 1024.
+`SLRGrid(Euv, β, rtol; npoint=3)` uses all 1600 auxiliary pairs. The
+benchmark helper below varies the prefix length and shift for comparisons.
 
 ```julia
 using Lehmann
@@ -29,7 +30,7 @@ physical = tau2matfreq(pff,y)
 
 ## Sampling conventions
 
-A row n of [grid.csv](grid.csv) selects a pair of frequencies
+A row n of [unified.csv](../../basis/slr3/unified.csv) selects a pair of frequencies
 (2n + s)π/β. Each shift uses the same scalar s on both legs. The unshifted
 integer pair (0,0) is first. The order of the remaining rows matters.
 

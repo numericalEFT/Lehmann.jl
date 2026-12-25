@@ -73,7 +73,7 @@ Use `b.τ` for time samples, `b.ω` for the poles, and `b.mf` or `b.mb` for
 fermionic or bosonic frequency inputs. An integer m means mπ/β, including
 both signs, with no further conversion by the transform.
 """
-struct SLRBasis
+struct SLRBasis <: SLRGrid{2}
     Λ::Int
     atol::Float64
     β::Float64

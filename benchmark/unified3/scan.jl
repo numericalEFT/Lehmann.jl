@@ -28,9 +28,9 @@ function scan(p,u,geo)
     # Unit weight on the upper triangle, zero on the reflected triangle.
     # The reflected column has identical errors by conjugation and reflection.
     G = Unified3.kernel(p.n,u,p.shift)
-    f = p.b.ff.timefits[1]
-    n = size(p.b.T,1)
-    t = p.b.τ[1:n,:]
+    f = p.timefit
+    n = size(p.T,1)
+    t = p.τ[1:n,:]
     T = Lehmann._slr3_time([1 .- t[:,1] t[:,1]-t[:,2] t[:,2]],u)
     solve(X) = f.V*((f.W*X) ./ f.σ)
     minus = solve(T)

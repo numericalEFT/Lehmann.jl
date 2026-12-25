@@ -191,11 +191,7 @@ function _slr3_channel(g,z,order,T,wt,m,bose,shared=nothing)
     return _SLR3Channel(cosine,sine,shared,f)
 end
 
-function SLR3Basis(; β::Real=1.0, order::Integer=0)
-    β = Float64(β)
-    isfinite(β) && β > 0 || throw(ArgumentError("β must be positive and finite"))
-    order in 0:2 || throw(ArgumentError("order must be 0, 1 or 2"))
-    order = Int(order)
+function _slr3_nodes(β,order)
     g = _slr3_read("gaps")
     grid = _slr3_read("grid$order")
     x = grid[:,1:3]
@@ -205,12 +201,21 @@ function SLR3Basis(; β::Real=1.0, order::Integer=0)
     T = _slr3_time(x,g)
     sorted = sort(x,dims=2)
     wt = sqrt.((sorted[:,1] .+ 1/1024) .* (sorted[:,2] .+ 1/1024))
+    return g,β .* [t; 1 .- t],m,z,T,wt
+end
+
+function SLR3Basis(; β::Real=1.0, order::Integer=0)
+    β = Float64(β)
+    isfinite(β) && β > 0 || throw(ArgumentError("β must be positive and finite"))
+    order in 0:2 || throw(ArgumentError("order must be 0, 1 or 2"))
+    order = Int(order)
+    g,τ,m,z,T,wt = _slr3_nodes(β,order)
     even = Int.(_slr3_read("bbb$order"))
     ff = _slr3_channel(g,z,order,T,wt,m,false)
     bb = _slr3_channel(g,z,order,T,wt,even,true,order == 0 ? ff.timefits : nothing)
     dc = vec(real(_slr3_fourier([0 0],g)))
     mff = [m; -m]
-    return SLR3Basis(β,order,β .* [t; 1 .- t],mff,mff,[even; -even; 0 0],
+    return SLR3Basis(β,order,τ,mff,mff,[even; -even; 0 0],
                      β .* [z; 1 .- z],g,T,dc,ff,bb)
 end
 
@@ -231,23 +236,32 @@ function _slr3_side(b,jumps,sign,bose)
     return vec(z)
 end
 
+# The first gap triple is zero. Its symmetric combination is constant
+# and invisible to all non-DC even pairs and periodic jumps.
+function _slr3_timefit(fits, values, bose, zp=ComplexF64[], zm=ComplexF64[])
+    n = size(fits[1].W,2)
+    length(values) == 2n || throw(DimensionMismatch("expected $(2n) time samples"))
+    a,c = values[1:n],values[n+1:end]
+    y = a+c
+    offset = bose ? y[1] : 0.0
+    bose && (y .-= offset)
+    plus = _slr3_solve(fits[1],y,zp)
+    minus = _slr3_solve(fits[2],a-c,zm)
+    bose && (plus[1] += offset)
+    return [(plus+minus)/2 (plus-minus)/2]
+end
+
 function _slr3_fit(b, values, jumps, timeinput, bose=false)
     channel = bose ? b.bb : b.ff
-    n = timeinput ? size(b.T,1) : size(channel.cosine,1)
-    expected = !timeinput && bose ? 2n+1 : 2n
+    zp,zm = _slr3_side(b,jumps,1,bose),_slr3_side(b,jumps,-1,bose)
+    timeinput && return _slr3_timefit(channel.timefits,values,bose,zp,zm)
+    n = size(channel.cosine,1)
+    expected = bose ? 2n+1 : 2n
     length(values) == expected || throw(DimensionMismatch("expected $expected samples"))
     a,c = values[1:n],values[n+1:2n]
-    y = timeinput ? (a+c,a-c) : ((a+c)/(2*b.β^2),(a-c)/(2im*b.β^2))
-    fits = timeinput ? channel.timefits : channel.freqfits
-    # The first gap triple is zero. Its symmetric combination is constant,
-    # invisible to every non-DC even pair and to all periodic jumps.
-    offset = timeinput && bose ? y[1][1] : 0.0
-    timeinput && bose && (y[1] .-= offset)
-    plus = _slr3_solve(fits[1],y[1],_slr3_side(b,jumps,1,bose))
-    minus = _slr3_solve(fits[2],y[2],_slr3_side(b,jumps,-1,bose))
-    if bose
-        plus[1] += timeinput ? offset : 2*(values[end]/b.β^2 - dot(b.dc,plus))
-    end
+    plus = _slr3_solve(channel.freqfits[1],(a+c)/(2*b.β^2),zp)
+    minus = _slr3_solve(channel.freqfits[2],(a-c)/(2im*b.β^2),zm)
+    bose && (plus[1] += 2*(values[end]/b.β^2 - dot(b.dc,plus)))
     return [(plus+minus)/2 (plus-minus)/2]
 end
 
@@ -274,6 +288,10 @@ function matfreq2tau(b::SLR3Basis, values::AbstractVector, τ::AbstractMatrix{<:
     bose = m == b.mbb
     bose || m == b.mff || throw(ArgumentError("frequency input must use b.mff or b.mbb in order"))
     c = _slr3_fit(b,values,jumps,false,bose)
+    return _slr3_evaluate(b,c,τ)
+end
+
+function _slr3_evaluate(b,c,τ)
     τ === b.τ && return vec(_slr3_mul(b.T,c))
     size(τ,2) == 2 && all(t -> 0 <= t <= b.β,τ) ||
         throw(ArgumentError("expected two times in [0, β] per row"))
