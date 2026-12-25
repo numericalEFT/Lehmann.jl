@@ -293,6 +293,10 @@ end
 
 function _slr3_evaluate(b,c,τ)
     τ === b.τ && return vec(_slr3_mul(b.T,c))
+    return _slr3_times(b,c,τ)
+end
+
+function _slr3_times(b,c,τ)
     size(τ,2) == 2 && all(t -> 0 <= t <= b.β,τ) ||
         throw(ArgumentError("expected two times in [0, β] per row"))
     first = τ[:,1] .> τ[:,2]

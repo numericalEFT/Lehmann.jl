@@ -30,9 +30,13 @@ This package has been registered. So, type `import Pkg; Pkg.add("Lehmann")` in t
 
 ## Simplex Lehmann grids
 
-Use `SLRGrid(Euv, β, rtol; npoint=2)` with a physical energy cutoff.
-The number of operator insertions sets the number of independent times
-to `npoint - 1`. The grid selects the sample count.
+Use `SLRGrid(β, atol; npoint=2)` for the bandwidth-free real-frequency
+basis. The physical poles or gap tuples are in `g.ω`. With known expansion
+coefficients, use `dlr2tau(g, c, τ)` and `dlr2matfreq(g, c, m)`.
+
+For transforms of sampled data, use `SLRGrid(Euv, β, rtol; npoint=2)`
+with a physical energy cutoff. The grid selects the sample count.
+The number of independent times is `npoint - 1`.
 
 ```julia
 using Lehmann

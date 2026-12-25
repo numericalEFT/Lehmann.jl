@@ -16,6 +16,9 @@ odd-odd or even-even integer pairs (three points) or integer triples
 (four points) to `tau2matfreq` or `matfreq2matfreq`. These grids support
 rtol ≥ 1e-8 and β Euv ≤ 1024 or 32, respectively. The L² targets are
 empirical. Reuse the factorization for multiple inputs.
+
+For the bandwidth-free real-frequency basis and known spectral coefficients,
+use the two-argument form `SLRGrid(β,atol; npoint=2)`.
 """
 function SLRGrid(Euv::Real, β::Real, rtol::Real; npoint::Integer=2)
     β = Float64(β)

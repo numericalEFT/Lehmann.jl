@@ -11,6 +11,7 @@ include("slr.jl")
 include("slr3.jl")
 include("slrgrid.jl")
 include("slr4.jl")
+include("slr_inf.jl")
 
 # @testset "Lehmann.jl" begin
 # Write your tests here.

@@ -26,6 +26,7 @@ include("slr.jl")
 include("slr3.jl")
 include("slr4.jl")
 include("slrgrid.jl")
+include("slr_inf.jl")
 export SLRGrid, SLRBasis, SLR3Basis, slr_matrix, slr_moments
 
 ##################### precompile #######################

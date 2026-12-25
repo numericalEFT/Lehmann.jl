@@ -154,6 +154,10 @@ end
 function matfreq2tau(g::_SLR4Grid,y::AbstractVector,τ::AbstractMatrix{<:Real}=g.τ)
     c = _slr4_freqcoeff(g,y)
     τ === g.τ && return vec(_slr4_apply(g.time,c))
+    return _slr4_times(g,c,τ)
+end
+
+function _slr4_times(g,c,τ)
     size(τ,2) == 3 && all(x -> 0 <= x <= g.β,τ) ||
         throw(ArgumentError("expected three times in [0, β] per row"))
     result = Vector{ComplexF64}(undef,size(τ,1))

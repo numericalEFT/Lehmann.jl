@@ -1,6 +1,60 @@
 # Simplex Lehmann representations
 
-## Choosing the number of insertions
+## Choosing the grid
+
+| Starting data | Constructor | Available operations |
+|---|---|---|
+| Known spectral coefficients | `SLRGrid(β, atol; npoint=2)` | Read `g.ω`, evaluate at specified times or physical frequency labels |
+| Time or Fourier samples | `SLRGrid(Euv, β, rtol; npoint=2)` | Use the finite-band time and Fourier grids in both directions |
+
+### Real-frequency basis without a cutoff
+
+Omitting the cutoff selects the same dimensionless gaps at every β.
+The physical poles or gaps in `g.ω` scale as 1/β. The constructor selects
+the coarsest tabulated tolerance at least as accurate as requested.
+For example, a request for 2e-5 selects the 1e-6 table.
+
+| Absolute target | Two-point poles | Three-point triples | Four-point quadruples |
+|---:|---:|---:|---:|
+| 1e-4 | 63 | 835 | 6211 |
+| 1e-6 | 123 | 3055 | 38371 |
+| 1e-8 | 195 | 7771 | 147365 |
+
+Each count is the number of spectral coefficients **per time order**.
+The tolerance bounds the best approximation of any unit spectral column
+on one ordered simplex in dimensionless absolute L², in exact arithmetic.
+Errors for a spectral mixture scale with total variation. The bound does
+not cover floating-point cancellation, individual point values or recovery
+of coefficients from samples. There is no native `g.τ` or `g.n` on this
+grid. Use the finite-band constructor below when starting from samples.
+
+```julia
+using Lehmann
+
+s = SLRGrid(2.0, 1e-8; npoint=4)
+@assert s.Λ == Inf && size(s.ω) == (147365, 4)
+c = zeros(length(s), 6)
+c[1, :] .= 1.0                    # zero gaps in all six orders
+t = dlr2tau(s, c, [0.5 1.0 1.5])
+f = dlr2matfreq(s, c, [0 0 0; 2 0 0])
+@assert t ≈ [1.0] && f ≈ [s.β^3, 0.0]
+```
+
+For two points use a coefficient vector in signed pole order. For three
+or four points use one row per gap tuple and one column per time order.
+In the following list a word gives the time labels in decreasing order.
+
+- Three points use 12 and 21.
+- Four points use 123, 231, 312, 321, 132 and 213.
+
+The second half of the columns uses reflected coordinates. For column
+321, for example, form the ordered times (1−t₁,1−t₂,1−t₃) from t = τ/β
+before taking the successive gaps. Include exchange signs in the coefficients.
+Specify physical time rows in [0,β] away from ties. Use integer frequency
+labels in units of π/β. Three-point outputs take odd-odd or even-even pairs,
+and four-point outputs take triples. The fourth label is fixed by conservation.
+
+### Sampled transforms with a cutoff
 
 `SLRGrid(Euv, β, rtol; npoint=2)` takes the physical cutoff and forms
 Λ = β Euv. After fixing the last insertion at time zero, each sample has
