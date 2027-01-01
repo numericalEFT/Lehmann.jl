@@ -1,6 +1,7 @@
 # Four-point simplex grids
 
-Each bandwidth uses three headerless CSV files. `gaps` holds four
+The six-order transform uses three headerless CSV files per bandwidth.
+`gaps` holds four
 dimensionless nonnegative energy gaps with minimum zero. `time` holds
 barycentric coordinates x on one ordered tetrahedron. The descending
 dimensionless times are (x₂+x₃+x₄, x₃+x₄, x₄). Cycle the three labels,
@@ -43,3 +44,17 @@ numerical results.
 ```sh
 julia --project=. basis/slr4/generate.jl /tmp/lehmann-slr4
 ```
+
+## Physical four-point channels at Λ = 10
+
+Both crossing modes use `physical_reps10.csv`. Expand the first 1,060
+triples by the same rotations as `freq`, append the four constant triples,
+then append the negative of that whole block. This recovers the original
+6,368 input rows before crossing and exchange constraints.
+
+Approximate crossing uses `gaps10.csv` directly. For exact crossing,
+`closed_seeds10.csv` selects 120 rows by one-based index in that same
+file. For each selected row take all rotations of it and of its reversal,
+remove duplicates and sort lexicographically within the orbit. Concatenating
+in seed order reconstructs the original 775 rows. Keep the order of
+`gaps10.csv` fixed when using these indices.

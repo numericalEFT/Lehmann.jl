@@ -6,6 +6,8 @@ jobs:
   test:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.arch }} - ${{ github.event_name }}
     runs-on: ${{ matrix.os }}
+    env:
+      OPENBLAS_NUM_THREADS: "2"
     strategy:
       fail-fast: false
       matrix:
@@ -17,34 +19,41 @@ jobs:
         arch:
           - x64
           - x86
+        include:
+          - version: "1"
+            os: ubuntu-latest
+            arch: x64
     steps:
-      - uses: actions/checkout@v2
-      - uses: julia-actions/setup-julia@v1
+      - uses: actions/checkout@v6
+      - uses: julia-actions/setup-julia@v2
         with:
           version: ${{ matrix.version }}
           arch: ${{ matrix.arch }}
-      - uses: actions/cache@v1
-        env:
-          cache-name: cache-artifacts
+      - uses: actions/cache@v4
         with:
           path: ~/.julia/artifacts
-          key: ${{ runner.os }}-test-${{ env.cache-name }}-${{ hashFiles('**/Project.toml') }}
+          key: ${{ runner.os }}-${{ matrix.arch }}-julia-${{ matrix.version }}-${{ hashFiles('**/Project.toml') }}
           restore-keys: |
-            ${{ runner.os }}-test-${{ env.cache-name }}-
-            ${{ runner.os }}-test-
-            ${{ runner.os }}-
+            ${{ runner.os }}-${{ matrix.arch }}-julia-${{ matrix.version }}-
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
+      # Keep the large QR factors out of the package test process and 32-bit jobs.
+      - name: Four-point EXP at Λ=1024
+        if: matrix.version == '1' && matrix.arch == 'x64'
+        run: julia --project=. test/slr_exp_accuracy.jl --large
+      - name: Mixed-precision four-point EXP
+        if: matrix.version == '1' && matrix.arch == 'x64'
+        run: julia --project=. test/slr_exp_accuracy.jl --mixed
       - uses: julia-actions/julia-processcoverage@v1
-      - uses: codecov/codecov-action@v1
+      - uses: codecov/codecov-action@v5
         with:
-          file: lcov.info
+          files: lcov.info
   docs:
     name: Documentation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
-      - uses: julia-actions/setup-julia@v1
+      - uses: actions/checkout@v6
+      - uses: julia-actions/setup-julia@v2
         with:
           version: "1"
       - run: |

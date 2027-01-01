@@ -2,9 +2,9 @@ using Lehmann, Test, LinearAlgebra, FastGaussQuadrature
 
 @testset "Four-point simplex transforms" begin
     β = 2.3
-    @test_throws ArgumentError SLRGrid(17,2,1e-8; npoint=4)
-    @test_throws ArgumentError SLRGrid(1,2,1e-9; npoint=4)
-    g = SLRGrid(4,β,1e-8; npoint=4)
+    @test_throws ArgumentError SLRGrid(17,2,1e-8; npoint=4,domain=:both)
+    @test_throws ArgumentError SLRGrid(1,2,1e-9; npoint=4,domain=:both)
+    g = SLRGrid(4,β,1e-8; npoint=4,domain=:both)
     @test g isa SLRGrid{4} && g.npoint == 4 && g.Λ == 10 && g.atol == 1e-8
     @test size(g.τ) == (4680,3) && length(g) == 4680
     @test size(g.ω) == (690,4) && g.ω .* β ≈ g.gaps

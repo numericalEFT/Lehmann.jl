@@ -49,7 +49,9 @@ end
         s = SLRGrid(β,1e-4; npoint=n)
         d = n-1
         r = factorial(d) ÷ 2
-        j = findfirst(row -> 1 < row[end] < 4 && all(iszero,row[1:end-1]),eachrow(s.gaps))
+        j = findfirst(axes(s.gaps, 1)) do i
+            1 < s.gaps[i, end] < 4 && all(iszero, @view s.gaps[i, 1:end-1])
+        end
         coeff = zeros(ComplexF64,length(s),2r)
         amps = [complex(0.2*i,0.1-i/5) for i in 1:2r]
         coeff[j,:] = amps

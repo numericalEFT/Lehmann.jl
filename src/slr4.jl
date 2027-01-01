@@ -30,18 +30,16 @@ function _slr4_blocks(n,g)
     return a+b+c, complex.(a .- 0.5 .* (b .+ c),imag(_slr4_root) .* (b .- c))
 end
 
-function _slr4_weights(n)
-    map(eachrow(n)) do r
-        k,l,m = 2 .* r .+ 0.5
-        total=k+l+m
-        a,b,c,d=abs(k),abs(l),abs(m),abs(total)
-        # Cyclically invariant scale for the four legs and pair transfers.
-        x=min(a*b,c*d)*max(1,abs(k+l))
-        y=min(b*c,a*d)*max(1,abs(l+m))
-        z=min(c*a,b*d)*max(1,abs(k+m))
-        sqrt(min(x,y,z))
-    end
+# Cyclically invariant scale for the four legs and pair transfers.
+function _slr4_weight(a,b,c)
+    d=-a-b-c
+    x=min(abs(a*b),abs(c*d))*max(1,abs(a+b))
+    y=min(abs(a*c),abs(b*d))*max(1,abs(a+c))
+    z=min(abs(a*d),abs(b*c))*max(1,abs(b+c))
+    sqrt(min(x,y,z))
 end
+
+_slr4_weights(n) = [_slr4_weight(2a+0.5,2b+0.5,2c+0.5) for (a,b,c) in eachrow(n)]
 
 # Factor the weighted matrix once. Retain all singular directions for
 # evaluation, truncating only when solving for spectral weights.
@@ -89,19 +87,25 @@ function Base.show(io::IO,g::_SLR4Grid)
           "$(size(g.n,1)) Fourier triples")
 end
 
+_slr4_read(name,L,T=Float64) = readdlm(joinpath(@__DIR__,"..","basis","slr4","$name$L.csv"),',',T)
+
+# Both frequency tables end in the fixed points of the cyclic action.
+function _slr4_rows(r)
+    k = count(i -> !(r[i,1] == r[i,2] == r[i,3]),axes(r,1))
+    base = r[1:k,:]
+    return [base; circshift(base,(0,1)); circshift(base,(0,2)); r[k+1:end,:]], k
+end
+
 function _slr4grid(β,Λ,rtol)
     limits = (10,16,32)
     table = findfirst(L -> Λ <= L,limits)
     !isnothing(table) && rtol >= 1e-8 ||
         throw(ArgumentError("four-point SLR covers β Euv ≤ 32 and rtol ≥ 1e-8"))
     L = limits[table]
-    readtable(name,T=Float64) = readdlm(joinpath(@__DIR__,"..","basis","slr4","$name$L.csv"),',',T)
-    g = readtable("gaps")
-    x = readtable("time")
-    r = readtable("freq",Int)
-    # Rows with three identical labels are fixed by rotations. Store once.
-    k = count(i -> !(r[i,1] == r[i,2] == r[i,3]),axes(r,1))
-    n = [r[1:k,:]; circshift(r[1:k,:],(0,1)); circshift(r[1:k,:],(0,2)); r[k+1:end,:]]
+    g = _slr4_read("gaps",L)
+    x = _slr4_read("time",L)
+    r = _slr4_read("freq",L,Int)
+    n,_ = _slr4_rows(r)
     t = [x[:,2]+x[:,3]+x[:,4] x[:,3]+x[:,4] x[:,4]]
     t = [t; circshift(t,(0,1)); circshift(t,(0,2))]
     v = vec(prod(g .+ 1,dims=2)).^0.18
@@ -138,14 +142,19 @@ function tau2matfreq(g::_SLR4Grid,y::AbstractVector)
     return (g.β^3/3) .* [vec(_slr4_cycle(F[1:k,:],true)); F[k+1:end,1]]
 end
 
+function _slr4_solve_cycles(y,k,zero,first; scale=1)
+    # Fixed rows contribute only to the zero cyclic mode.
+    F = [_slr4_cycle(reshape(y[1:3k],k,3)); 3 .* y[3k+1:end] zeros(length(y)-3k,2)]
+    isone(scale) || (F ./= scale)
+    z = hcat(_slr4_solve(zero,F[:,1]), _slr4_solve(first,F[:,2]),
+             conj.(_slr4_solve(first,conj.(F[:,3]))))
+    return _slr4_cycle(z,true)
+end
+
 function _slr4_freqcoeff(g,y)
     length(y) == size(g.n,1) || throw(DimensionMismatch("expected $(size(g.n,1)) Fourier samples"))
-    r = length(g.zero.rows)
-    k = (length(y)-r) ÷ 2
-    F = [_slr4_cycle(reshape(y[1:3k],k,3)); 3 .* y[3k+1:end] zeros(r-k,2)] ./ g.β^3
-    z = hcat(_slr4_solve(g.zero,F[:,1]), _slr4_solve(g.first,F[:,2]),
-             conj.(_slr4_solve(g.first,conj.(F[:,3]))))
-    C = _slr4_cycle(z,true) ./ 6
+    k = (length(y)-length(g.zero.rows)) ÷ 2
+    C = _slr4_solve_cycles(y,k,g.zero,g.first;scale=g.β^3) ./ 6
     d = size(g.gaps,1)
     u,v = C[1:d,:],C[d+1:end,:]
     return [u-im*v im*u-v]

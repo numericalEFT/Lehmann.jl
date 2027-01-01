@@ -27,6 +27,21 @@ include("slr3.jl")
 include("slr4.jl")
 include("slrgrid.jl")
 include("slr_inf.jl")
+include("slr_channels.jl")
+include("slr_kernel.jl")
+include("slr_elliptic.jl")
+include("slr_elliptic_fourier.jl")
+include("slr_time.jl")
+include("slr_exp_qr.jl")
+include("slr_exp_fit.jl")
+include("slr_exp_s4.jl")
+include("slr_exp_iwn.jl")
+include("slr_exp_refine.jl")
+include("slr_exp_tensor.jl")
+include("slr_exp.jl")
+export SLRAnchoredBasis, SLREllipticBasis, slr_coefficients
+export SLRKernelBasis  # default finite-band basis (Elliptic EXP)
+export SLRChannelBasis, channelgrid, fitfreq
 export SLRGrid, SLRBasis, SLR3Basis, slr_matrix, slr_moments
 
 ##################### precompile #######################

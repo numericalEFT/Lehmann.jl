@@ -1,16 +1,37 @@
 """
-    SLRGrid(Euv, β, rtol; npoint=2)
+    SLRGrid(Euv, β, rtol; npoint=2, domain=(npoint == 4 ? :exp : :both))
 
 Select a simplex grid for an n-point function with n-1 independent times.
 Supply a physical energy cutoff Euv. The accuracy parameter sets an absolute
 target for a normalized unit spectral column, with frequencies scaled by
 β^(npoint-1). Read the selected table parameters from `g.Λ` and `g.atol`.
 
-Use `tau2matfreq(g, values)` and `matfreq2tau(g, samples)` on `g.τ` and
+For four points, the default domain=:exp fits one ordered simplex.
+Each row of g.τ contains four consecutive intervals summing to β and
+each row of g.ω contains four physical gaps. Each row of g.m contains
+three even labels in π/β units. Supply the integral on that order alone,
+including β³, to matfreq2dlr or matfreq2tau. Output accepts any integer
+triples. Use tau2dlr / matfreq2dlr and dlr2tau / dlr2matfreq to reuse
+coefficients. One grid caches the two large factorizations independently.
+The empirical targets 1e-8, 1e-10, 1e-12 and 1e-14 cover β Euv up to
+2048, 512, 128 and 32 respectively. The last two use mixed precision.
+Use eltype(g.τ) for measurements, including both parts of complex data.
+Check the actual grid coordinates before reusing previously saved samples.
+Frequency noise must decay with the external labels. See the manual.
+For the earlier six-order input layout request domain=:both explicitly.
+
+For direct four-point time measurements use `npoint=4, domain=:time`.
+The time grid covers β Euv ≤ 16384 and absolute tolerance ≥ 1e-14.
+At β Euv = 1024 and tolerance 1e-8, it uses 29,684 samples per order.
+The two finest tiers use Float128. Each row of `g.τ` contains four intervals
+summing to β. Use `tau2tau(g, values, Δτ)` on the same ordering.
+This table has no Fourier grid.
+
+For `domain=:both`, use `tau2matfreq(g, values)` and `matfreq2tau(g, samples)` on `g.τ` and
 `g.ωn`. The default two-point grid uses even labels `g.m = 2g.n` including
 DC. Pass `g.mf` explicitly for physical fermion samples.
 
-The experimental three- and four-point grids use auxiliary frequency
+The experimental three- and four-point grids in :both use auxiliary frequency
 labels `g.m = 2g.n .+ 0.5` in units of π/β. For physical output pass
 odd-odd or even-even integer pairs (three points) or integer triples
 (four points) to `tau2matfreq` or `matfreq2matfreq`. These grids support
@@ -20,7 +41,10 @@ empirical. Reuse the factorization for multiple inputs.
 For the bandwidth-free real-frequency basis and known spectral coefficients,
 use the two-argument form `SLRGrid(β,atol; npoint=2)`.
 """
-function SLRGrid(Euv::Real, β::Real, rtol::Real; npoint::Integer=2)
+function SLRGrid(Euv::Real, β::Real, rtol::Real; npoint::Integer=2, domain::Symbol=(npoint == 4 ? :exp : :both))
+    domain === :exp && return _slr4exp(Euv, β, rtol, npoint)
+    domain === :time && return _slr4time(Euv, β, rtol, npoint)
+    domain === :both || throw(ArgumentError("domain must be :exp, :both or :time"))
     β = Float64(β)
     Λ = Float64(Euv) * β
     all(x -> isfinite(x) && x > 0, (Λ, β, rtol)) ||

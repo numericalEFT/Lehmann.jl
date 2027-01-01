@@ -159,9 +159,9 @@ function _weightedLeastSqureFit(dlrGrid, Gτ, error, kernel, sumrule)
         # kernel = kernel[:, 1:Nω-1] #a copy of kernel submatrix will be created
         kernel = hcat(kernel[:, 1:M-1], kernel[:, M+1:end])
 
-        for i in 1:Nτ
-            Gτ[i, :] .-= kernel_m0[i] * sumrule
-        end
+        # Gτ can be a view of the caller's data. Form the shifted RHS once,
+        # with one (possibly complex) sum rule per column.
+        Gτ = Gτ .- kernel_m0 .* transpose(sumrule)
 
         for i = 1:Nω-1
             kernel[:, i] .-= kernel_m0
@@ -188,12 +188,8 @@ function _weightedLeastSqureFit(dlrGrid, Gτ, error, kernel, sumrule)
     coeff = B \ C#solve C = B * coeff
 
     if isnothing(sumrule) == false
-        #make sure Gτ doesn't get modified after the linear fitting
-        for i in 1:Nτ
-            Gτ[i, :] .+= kernel_m0[i] * sumrule
-        end
-        #add back the coeff that are fixed by the sum rule
-        coeffmore = sumrule' .- sum(coeff, dims=1)
+        # This is a linear constraint, so do not conjugate complex sum rules.
+        coeffmore = transpose(sumrule) .- sum(coeff, dims=1)
         cnew = zeros(eltype(coeff), size(coeff)[1] + 1, size(coeff)[2])
         cnew[1:M-1, :] .= coeff[1:M-1, :]
         cnew[M+1:end, :] .= coeff[M:end, :]
@@ -257,7 +253,7 @@ function tau2dlr(dlrGrid::DLRGrid{T,S}, green::AbstractArray{TC,N}, τGrid=dlrGr
 
     if isnothing(sumrule) == false
         #check how exact is the sum rule
-        coeffsum = sum(coeff, dims=1) .- sumrule
+        coeffsum = vec(sum(coeff, dims=1)) .- sumrule
         if verbose && all(x -> abs(x) < 1000 * dlrGrid.rtol * max(maximum(abs.(green)), 1.0), coeffsum) == false
             @warn("Sumrule error $(maximum(abs.(coeffsum))) is larger than the DLRGrid error threshold.")
         end
@@ -372,7 +368,7 @@ function matfreq2dlr(dlrGrid::DLRGrid{T,S}, green::AbstractArray{TC,N}, nGrid=dl
 
     if isnothing(sumrule) == false
         #check how exact is the sum rule
-        coeffsum = sum(coeff, dims=1) .- sumrule
+        coeffsum = vec(sum(coeff, dims=1)) .- sumrule
         if verbose && all(x -> abs(x) < 1000 * dlrGrid.rtol * max(maximum(abs.(green)), 1.0), coeffsum) == false
             @warn("Sumrule error $(maximum(abs.(coeffsum))) is larger than the DLRGrid error threshold.")
         end
