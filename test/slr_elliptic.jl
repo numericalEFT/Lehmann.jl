@@ -115,7 +115,8 @@ end
         for (requested,tol) in ((1e-11,1e-12),(1e-13,1e-14)), n in 2:4
             b = C(6.,2.5,requested;npoint=n)
             @test (b.Λ,b.atol,b.npoint) == (16,tol,n)
-            @test sizeof(eltype(b)) == 16
+            @test precision(eltype(b)) >= 113
+            @test eltype(b) === BigFloat || sizeof(eltype(b)) == 16
             G = zeros(3,n)
             G[1,1] = 6.
             G[2,end] = 0.125

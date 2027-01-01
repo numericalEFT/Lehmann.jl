@@ -1,21 +1,21 @@
 # The physical samples are projected onto a virtual Gauss-Chebyshev grid
 # in the Jacobi coordinate. Only the latter needs a barycentric formula.
 struct _JacobiTimeAxis
-    m::Float128
-    K::Float128
-    z::Vector{Float128}
-    s::Vector{Float128}
+    m::_SLRWide
+    K::_SLRWide
+    z::Vector{_SLRWide}
+    s::Vector{_SLRWide}
 end
 
 function _jacobi_time_axis(B,rule)
     n,a = rule
-    m = Float128(B)/(Float128(B)+Float128(a))
+    m = _SLRWide(B)/(_SLRWide(B)+_SLRWide(a))
     A,D = one(m),sqrt(1-m)
     while A-D > 4eps(one(m))
         A,D = (A+D)/2,sqrt(A*D)
     end
-    πq = Float128(π)
-    z = Vector{Float128}(undef,n)
+    πq = _SLRWide(π)
+    z = Vector{_SLRWide}(undef,n)
     s = similar(z)
     for j in 1:cld(n,2)
         θ = πq*(2j-1)/(2n)
@@ -29,9 +29,9 @@ end
 
 struct _ProjectedAxis
     base::_JacobiTimeAxis
-    x::Vector{Float128}
-    fine::Matrix{Float128}
-    low::Matrix{Float128}
+    x::Vector{_SLRWide}
+    fine::Matrix{_SLRWide}
+    low::Matrix{_SLRWide}
     keep::BitVector
 end
 
@@ -48,7 +48,7 @@ function _projected_axes(p, limit=14; nodes_only=false)
         map(-10:limit) do i
             n,k,M = Int.(read(io,3))
             scale = only(_time_numbers(io,1))
-            x = Float128.(_time_numbers(io,n))
+            x = _SLRWide.(_time_numbers(io,n))
             ids = Int.(read(io,k))
             keep = falses(n)
             keep[ids] .= true
@@ -59,9 +59,9 @@ function _projected_axes(p, limit=14; nodes_only=false)
             end
             base = _jacobi_time_axis(2.0^i,(M,scale))
             # Each matrix is the sum of two binary64 arrays. Add in binary128.
-            projection(r) = Float128.(_time_numbers(io,r,M)) .+ _time_numbers(io,r,M)
+            projection(r) = _SLRWide.(_time_numbers(io,r,M)) .+ _time_numbers(io,r,M)
             fine = projection(n)
-            low = zeros(Float128,n,M)
+            low = zeros(_SLRWide,n,M)
             low[ids,:] = projection(k)
             _ProjectedAxis(base,x,fine,low,keep)
         end
@@ -116,11 +116,11 @@ function _time_abscissa(q,x)
     x == 1 && return -one(x)
     c2 = 4x*(1-x)
     F = (1-2x)*_slr_rf(c2,1-q.m+q.m*c2,one(x))
-    return clamp(sin(Float128(π)*F/(2*q.K)),-one(x),one(x))
+    return clamp(sin(_SLRWide(π)*F/(2*q.K)),-one(x),one(x))
 end
 
 function _jacobi_row(q,z)
-    v = zeros(Float128,length(q.z))
+    v = zeros(_SLRWide,length(q.z))
     total,sign = zero(z),one(z)
     for j in eachindex(v)
         if z == q.z[j]
@@ -148,7 +148,7 @@ function _projected_rows(::Type{F}, x) where F
 end
 
 function _time_recover(::Type{F},g::_SLR4TimeGrid{T,_ProjectedAxis},y,Δτ) where {F,T}
-    u,v,w = _time_coordinates(Float128,g,y,Δτ)
+    u,v,w = _time_coordinates(_SLRWide,g,y,Δτ)
     R = F.(g.root.fine*_virtual_row(g.root,u))
     vrows,wrows = _projected_rows(F,v),_projected_rows(F,w)
     Y = eltype(y) <: Real ? F : Complex{F}

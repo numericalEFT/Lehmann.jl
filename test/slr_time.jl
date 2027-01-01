@@ -55,7 +55,7 @@ end
     @test eltype(got) == ComplexF64
     @test maximum(abs,got-exp.(-τ*gaps')*c) < 1e-8
     @test got == [Lehmann._time_recover(Float64,b,noisy,t) for t in eachrow(τ)]
-    reference = [Lehmann._time_recover(Lehmann.Float128,b,noisy,t) for t in eachrow(τ)]
+    reference = [Lehmann._time_recover(Lehmann._SLRWide,b,noisy,t) for t in eachrow(τ)]
     @test maximum(abs,got-reference) < 1e-12
     @test tau2tau(b,real.(noisy),[-0.,0.,0.,β]) ≈ real(got[1]) atol=1e-14
 
@@ -106,7 +106,7 @@ end
         g = SLRGrid(x,b,r; npoint=4,domain=:time)
         @test (g.Λ,g.atol) == (B,tol)
         T = eltype(g.τ)
-        @test T == (tol >= 1e-10 ? Float64 : Lehmann.Float128)
+        @test T == (tol >= 1e-10 ? Float64 : Lehmann._SLRWide)
         @test maximum(abs,sum(g.τ,dims=2) .- T(b)) <= 8eps(T)*T(b)
         y = exp.(-T(x) .* g.τ[:,1])
         z = complex.(y,zero(T))

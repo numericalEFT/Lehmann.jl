@@ -1,5 +1,4 @@
 using Test, Lehmann, LinearAlgebra
-using Quadmath: Float128
 
 @testset "Four-point EXP grid selection" begin
     # Frozen single-order layouts (times, poles, frequencies). Each sample
@@ -19,7 +18,7 @@ using Quadmath: Float128
         @test (nt,nw,nm) == expected
         @test nw <= min(nt,nm) && max(nt,nm) <= cld(6nw,5)
         @test g isa SLRGrid{4}
-        @test eltype(g.τ) == eltype(g.ω) == (atol < 1e-10 ? Float128 : Float64)
+        @test eltype(g.τ) == eltype(g.ω) == (atol < 1e-10 ? Lehmann._SLRWide : Float64)
         @test all(k -> hasproperty(g,k), (:npoint,:τ,:ω,:n,:m,:ωn,:Λ,:atol))
         @test (g.npoint,g.Λ,g.atol) == (4,B,atol)
         @test (size(g.τ),size(g.ω),size(g.m)) == ((nt,4),(nw,4),(nm,3))

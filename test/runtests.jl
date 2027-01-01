@@ -1,7 +1,5 @@
 using Lehmann
 using Test
-using JLD2
-using CodecZlib # Load the codec before the compressed JLD2 round trip.
 
 include("spectral.jl")
 include("dlr.jl")

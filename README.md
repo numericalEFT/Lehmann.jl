@@ -35,6 +35,8 @@ For known gap tuples and spectral weights on one time order, start with
 (`SLREllipticBasis`). Choose `SLRAnchoredBasis` for a smaller product basis
 with exact zeros on the corresponding faces. Both support 2, 3 or 4 insertions,
 0 < β Euv ≤ 16384 and atol ≥ 1e-14. The 1e-12 and 1e-14 tiers use Float128.
+On 32-bit Linux x86 with Julia 1.15 or newer, all uses of Float128
+described below switch to BigFloat (at least 113 bits).
 See the [shared evaluation example](example/slr_kernel.jl).
 Use `slr_coefficients` to encode spectral lines and `dlr2tau` to evaluate them.
 For Elliptic EXP, `dlr2matfreq(b, c, m)` integrates one ordered simplex

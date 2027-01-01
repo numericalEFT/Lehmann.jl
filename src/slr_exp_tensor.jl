@@ -70,7 +70,7 @@ function _exp_high_time_plan(g)
 end
 
 function _exp_high_time_apply(plan,c)
-    coeff = _exp_split.(Float128.(c))
+    coeff = _exp_split.(_SLRWide.(c))
     y = fill((0.,0.),length(first(plan).a))
     for p in plan
         C = coeff[p.index]
@@ -90,7 +90,7 @@ function _exp_high_time_apply(plan,c)
             y[i] = z
         end
     end
-    [Float128(h)+l for (h,l) in y]
+    [_SLRWide(h)+l for (h,l) in y]
 end
 
 function _exp_high_time(g,c)

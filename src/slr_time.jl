@@ -96,8 +96,8 @@ function _read_time_table(io, β; nodes_only=false)
         s = slices[k]
         # Preserve the established sample coordinates for every β. This
         # one-time rounding is independent of the query arithmetic.
-        left = β*Float128(u[i])
-        right = β*Float128(1-u[i])
+        left = β*_SLRWide(u[i])
+        right = β*_SLRWide(1-u[i])
         for a in eachindex(V), b in eachindex(W)
             j = s.index[a,b]
             j == 0 && continue

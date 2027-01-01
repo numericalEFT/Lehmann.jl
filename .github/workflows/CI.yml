@@ -37,6 +37,17 @@ jobs:
             ${{ runner.os }}-${{ matrix.arch }}-julia-${{ matrix.version }}-
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
+      # JLD2 fails to precompile on Julia 1.15-dev (JuliaIO/JLD2.jl#756).
+      # Isolate this optional file-format check from the numerical suite.
+      - name: Compressed JLD2 round trip
+        if: matrix.version != 'nightly'
+        run: |
+          julia -e '
+            using Pkg
+            Pkg.activate(temp=true)
+            Pkg.develop(path=pwd())
+            Pkg.add(["JLD2", "CodecZlib"])
+            include("test/jld2.jl")'
       # Keep the large QR factors out of the package test process and 32-bit jobs.
       - name: Four-point EXP at Λ=1024
         if: matrix.version == '1' && matrix.arch == 'x64'

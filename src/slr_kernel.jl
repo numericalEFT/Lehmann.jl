@@ -1,6 +1,13 @@
 # A basis for one ordered simplex. The bandwidth-free real poles and the
 # sampled Fourier grids have separate semantics and remain SLRGrid types.
-using Quadmath: Float128
+# With Julia 1.15 on 32-bit Linux the libgcc call in Quadmath 0.5
+# can segfault even during constant folding of Float128(Int32(1)).
+@static if Sys.islinux() && Sys.ARCH === :i686 && VERSION >= v"1.15.0-DEV"
+    const _SLRWide = BigFloat
+else
+    using Quadmath: Float128
+    const _SLRWide = Float128
+end
 
 abstract type _SLRKernel{N,T} end
 Base.eltype(::_SLRKernel{N,T}) where {N,T} = T
@@ -26,7 +33,7 @@ Base.show(io::IO, b::SLRAnchoredBasis{N}) where N =
 # actual gaps. Λ selects the common offline table for both representations.
 const _kernel_bands = ntuple(i -> 1 << (i+3), 11)
 const _kernel_tols = (1e-4,1e-6,1e-8,1e-10,1e-12,1e-14)
-_kernel_precision(tol) = tol < 1e-10 ? Float128 : Float64
+_kernel_precision(tol) = tol < 1e-10 ? _SLRWide : Float64
 
 function _kernel_config(Euv, β, atol, npoint)
     npoint in (2,3,4) || throw(ArgumentError("npoint must be 2, 3 or 4"))
@@ -82,7 +89,7 @@ function SLRAnchoredBasis(Euv::Real, β::Real, atol::Real; npoint::Integer=4)
     dir = joinpath(@__DIR__, "..", "basis", "slr_kernel")
     P = readdlm(joinpath(dir, "p$(B)_$(2j+2).csv"), ',', Int)
     T = _kernel_precision(tol)
-    tab = if T == Float128
+    tab = if T == _SLRWide
         # Exact dyadic coefficients. Parse integers directly, without a Float64 round trip.
         q = readdlm(joinpath(dir, "axis$(B)_high.csv"), ',', Int128)
         ldexp.(T.(q), -96)

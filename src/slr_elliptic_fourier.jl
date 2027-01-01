@@ -12,7 +12,10 @@ function _elliptic_dc(ids::NTuple{N,Int}, x::Vector{T}, f) where {N,T}
         iszero(width) && return f[a]*s
         d₁,d₂,d₃ = ntuple(j -> j < N ? x[a]-x[ids[j+1]] : zero(T), 3)
         h₁ = h₂ = h₃ = one(T)
-        for k in 1:(T === Float64 ? 20 : 35)
+        # Retain the binary64 and binary128 orders. For wider MPFR
+        # arithmetic, extend the series to keep the tail below roundoff.
+        order = T === Float64 ? 20 : max(35, cld(precision(T), 4))
+        for k in 1:order
             h₁ *= d₁
             h₂ = h₁ + d₂*h₂
             h₃ = h₂ + d₃*h₃

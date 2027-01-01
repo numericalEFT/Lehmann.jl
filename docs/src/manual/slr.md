@@ -2,6 +2,13 @@
 
 ## Choosing the grid
 
+The high-precision tiers below normally use `Quadmath.Float128`.
+On 32-bit Linux x86 with Julia 1.15 or newer, Quadmath 0.5 can crash
+during integer conversion. There the same algorithms use `BigFloat`
+at the current MPFR precision. Keep at least 113 bits of precision
+throughout grid construction and evaluation. Use `eltype(g.τ)` to
+select the sample type. This fallback uses more memory.
+
 | Starting data | Constructor | Available operations |
 |---|---|---|
 | Physical gaps and spectral weights | `SLRKernelBasis(Euv, β, atol; npoint=4)` | Default Elliptic EXP with explicit real poles, `dlr2tau` and `dlr2matfreq` |

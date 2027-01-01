@@ -155,7 +155,7 @@ end
 
 function tau2dlr(g::_SLR4ExpGrid,y::AbstractVecOrMat{<:Number})
     _exp_check(y,length(g))
-    g isa _SLR4ExpGrid{Float128} && return _exp_refine(g,y,false)
+    g isa _SLR4ExpGrid{_SLRWide} && return _exp_refine(g,y,false)
     _exp_solve(_exp_plan(g,false),y)
 end
 
@@ -177,7 +177,7 @@ end
 
 function matfreq2dlr(g::_SLR4ExpGrid,y::AbstractVecOrMat{<:Number})
     _exp_check(y,size(g.m,1))
-    g isa _SLR4ExpGrid{Float128} && return _exp_refine(g,y,true)
+    g isa _SLR4ExpGrid{_SLRWide} && return _exp_refine(g,y,true)
     a = ComplexF64.(y) ./ g.β^3
     r = y isa AbstractVector ? a[g.neg] : a[g.neg,:]
     z = g.weight .* ((0.5-0.5im).*a .+ (0.5+0.5im).*r)
@@ -187,18 +187,18 @@ end
 
 function matfreq2dlr(g::_SLR4ExpGrid,y::AbstractVecOrMat{<:Number},m::AbstractMatrix{<:Integer};kwargs...)
     isempty(kwargs) && m == g.m && return matfreq2dlr(g,y)
-    g isa _SLR4ExpGrid{Float128} && throw(ArgumentError("mixed-precision inverse fitting requires the grid's own Matsubara labels and regularization"))
+    g isa _SLR4ExpGrid{_SLRWide} && throw(ArgumentError("mixed-precision inverse fitting requires the grid's own Matsubara labels and regularization"))
     _exp_iwn_fit(g.basis,y,m;kwargs...)
 end
 
 function dlr2tau(g::_SLR4ExpGrid,c::AbstractVector{<:Number},t::AbstractVecOrMat{<:Real}=g.τ)
-    t === g.τ && g isa _SLR4ExpGrid{Float128} && return _exp_high_time(g,c)
+    t === g.τ && g isa _SLR4ExpGrid{_SLRWide} && return _exp_high_time(g,c)
     t === g.τ && return _exp_tensor(g.basis,g.τ,c)
     dlr2tau(g.basis,c,t)
 end
 function dlr2matfreq(g::_SLR4ExpGrid,c::AbstractVector{<:Number},m::AbstractVecOrMat{<:Integer}=g.m)
     if m === g.m && 24count(!iszero,c) > length(g.basis)
-        g isa _SLR4ExpGrid{Float128} && return _exp_high_fourier(g,c)
+        g isa _SLR4ExpGrid{_SLRWide} && return _exp_high_fourier(g,c)
         return _exp_s4_fourier(g.basis,c,g.q)
     end
     dlr2matfreq(g.basis,c,m)

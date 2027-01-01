@@ -3,12 +3,12 @@
 # The S4 rotation needs just one real table entry per sorted q and pole.
 # Store two components so repeated applications can use hardware FMA.
 const _ExpPair = NTuple{2,Float64}
-function _exp_split(x::Float128)
+function _exp_split(x::_SLRWide)
     h = Float64(x)
     isfinite(h) || throw(ArgumentError("EXP coefficient outside the mixed-precision working range"))
     (h, Float64(x-h))
 end
-_exp_split(x::Complex{Float128}) = (_exp_split(real(x)),_exp_split(imag(x)))
+_exp_split(x::Complex{_SLRWide}) = (_exp_split(real(x)),_exp_split(imag(x)))
 
 @inline function _exp_add(a::_ExpPair,b::_ExpPair)
     h = a[1]+b[1]
@@ -30,16 +30,16 @@ end
 end
 
 function _exp_high_rows(g,rows)
-    x = g.basis.axis .* Float128(g.β)
+    x = g.basis.axis .* _SLRWide(g.β)
     f = exp.(-x)
     poles = [ntuple(j -> Int(v[j])+1,4) for v in g.basis.modes]
     # Even labels give real exponentials. Reuse the two-point divided
     # differences and inverse spacings for each distinct frequency transfer.
     function pair(d,i,j)
         if d == 0 && i == j
-            return _exp_split(complex(f[i])),_exp_split(complex(zero(Float128)))
+            return _exp_split(complex(f[i])),_exp_split(complex(zero(_SLRWide)))
         end
-        z = inv(complex(x[j]-x[i],-Float128(π)*d))
+        z = inv(complex(x[j]-x[i],-_SLRWide(π)*d))
         _exp_split((f[i]-f[j])*z),_exp_split(z)
     end
     tables = Dict{Int,Matrix{NTuple{2,NTuple{2,_ExpPair}}}}()
@@ -87,9 +87,9 @@ end
 
 function _exp_high_rotated(plan,c)
     # Reuse the same row for every simultaneous permutation of q and ω.
-    C = _exp_split.(Float128.(c))[plan.columns]
+    C = _exp_split.(_SLRWide.(c))[plan.columns]
     sums = fill((0.0,0.0),size(C,1))
-    result = Vector{Float128}(undef,maximum(plan.rows))
+    result = Vector{_SLRWide}(undef,maximum(plan.rows))
     @inbounds for h in axes(plan.K,2)
         fill!(sums,(0.0,0.0))
         for k in axes(C,2)
@@ -99,7 +99,7 @@ function _exp_high_rotated(plan,c)
             end
         end
         for p in axes(C,1)
-            result[plan.rows[p,h]] = Float128(sums[p][1])+sums[p][2]
+            result[plan.rows[p,h]] = _SLRWide(sums[p][1])+sums[p][2]
         end
     end
     result
@@ -111,7 +111,7 @@ function _exp_high_fourier(g,c)
     u = _exp_high_rotated(plan,real.(c))
     v = eltype(c)<:Real ? u : complex.(u,_exp_high_rotated(plan,imag.(c)))
     r = v[g.neg]
-    return (Float128(g.β)^3/2) .* ((v.+r) .+ im.*(v.-r))
+    return (_SLRWide(g.β)^3/2) .* ((v.+r) .+ im.*(v.-r))
 end
 
 # Preconditioner M = (A'A + αpre² I)^-1. Eliminate the unmeasured
@@ -139,13 +139,13 @@ end
 # regularized fit. Form M(A'r-α²c) as F*r - α² M*c, avoiding a rounded
 # normal matrix. Compute the inner product with A'r via the forward map.
 function _exp_refined_cg(f,apply,y,α,steps)
-    c = Float128.(_exp_solve(f,y))
+    c = _SLRWide.(_exp_solve(f,y))
     r = y-apply(c)
     d,u = zero(c),zero(r)
-    old = zero(Float128)
+    old = zero(_SLRWide)
     for _ in 1:steps
         z = _exp_solve(f,r) .- α^2 .* _exp_precondition(f,Float64.(c))
-        t = apply(Float128.(z))
+        t = apply(_SLRWide.(z))
         γ = dot(t,r) - α^2 * dot(z,c)
         γ > 0 || break
         β = iszero(old) ? zero(γ) : γ/old
@@ -166,14 +166,14 @@ function _exp_refined_time(g,f,plan,y,α)
     if g.atol==1e-14 && g.Λ==32
         return _exp_refined_cg(f,apply,y,α,36)
     end
-    c = Float128.(_exp_solve(f,y))
+    c = _SLRWide.(_exp_solve(f,y))
     if g.atol==1e-12
         return c .+ _exp_solve(f,y-apply(c))
     end
     prev = zero(c)
     for j in 2:22
         z = _exp_solve(f,y-apply(c))
-        t = Float128(j-2)/j
+        t = _SLRWide(j-2)/j
         prev,c = c, c .+ t .* (c.-prev) .+ (2*(1+t)) .* z
     end
     return c
@@ -186,18 +186,18 @@ function _exp_refine(g,y,frequency)
     apply(c) = g.weight .* _exp_high_rotated(plan,c)
     steps = g.atol==1e-14 ? 24 : g.Λ==128 ? 2 : 4
     function solve(x)
-        all(iszero,x) && return zeros(Float128,length(g.basis))
+        all(iszero,x) && return zeros(_SLRWide,length(g.basis))
         frequency ? _exp_refined_cg(f,apply,x,rule.freq,steps) :
                     _exp_refined_time(g,f,plan,x,rule.time)
     end
     function column(x)
         if frequency
-            a = Complex{Float128}.(x) ./ Float128(g.β)^3
+            a = Complex{_SLRWide}.(x) ./ _SLRWide(g.β)^3
             r = a[g.neg]
             x = (g.weight ./ 2) .* ((a.+r) .- im.*(a.-r))
         end
-        eltype(x)<:Real && return solve(Float128.(x))
-        return complex.(solve(Float128.(real.(x))),solve(Float128.(imag.(x))))
+        eltype(x)<:Real && return solve(_SLRWide.(x))
+        return complex.(solve(_SLRWide.(real.(x))),solve(_SLRWide.(imag.(x))))
     end
     y isa AbstractVector ? column(y) : reduce(hcat,map(column,eachcol(y)))
 end
