@@ -2,7 +2,7 @@
 
 [![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://numericaleft.github.io/Lehmann.jl/dev)
 [![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://numericaleft.github.io/Lehmann.jl/dev)
-[![Build Status](https://github.com/kunyuan/Lehmann.jl/workflows/CI/badge.svg)](https://github.com/numericaleft/Lehmann.jl/actions)
+[![Build Status](https://github.com/numericalEFT/Lehmann.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/numericalEFT/Lehmann.jl/actions/workflows/CI.yml)
 [![codecov](https://codecov.io/gh/numericaleft/Lehmann.jl/branch/main/graph/badge.svg?token=Uia7j4DnR9)](https://codecov.io/gh/numericaleft/Lehmann.jl)
 <!-- [![Coverage](https://codecov.io/gh/kunyuan/Lehmann.jl/branch/master/graph/badge.svg)](https://codecov.io/gh/kunyuan/Lehmann.jl) -->
 
@@ -26,7 +26,8 @@ We provide the following components to ease the numerical manipulation of the Gr
 
 ## Installation
 
-This package has been registered. So, type `import Pkg; Pkg.add("Lehmann")` in the Julia REPL to install.
+This branch requires Julia 1.10 or later in the 1.x series.
+To install the registered release, run `import Pkg; Pkg.add("Lehmann")` in the Julia REPL.
 
 ## Simplex Lehmann grids
 
