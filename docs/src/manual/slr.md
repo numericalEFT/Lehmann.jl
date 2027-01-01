@@ -4,10 +4,12 @@
 
 The high-precision tiers below normally use `Quadmath.Float128`.
 On 32-bit Linux x86 with Julia 1.15 or newer, Quadmath 0.5 can crash
-during integer conversion. There the same algorithms use `BigFloat`
-at the current MPFR precision. Keep at least 113 bits of precision
-throughout grid construction and evaluation. Use `eltype(g.τ)` to
-select the sample type. This fallback uses more memory.
+during integer conversion. There the same algorithms use `BigFloat`.
+On Windows, only the high-precision `SLRAnchoredBasis` uses `BigFloat`
+because Quadmath disables fused multiply-add on that platform.
+Keep at least 113 bits of MPFR precision throughout construction and
+evaluation on these paths. Use `eltype(b)` for basis coefficients and
+`eltype(g.τ)` for samples. The fallback uses more memory.
 
 | Starting data | Constructor | Available operations |
 |---|---|---|

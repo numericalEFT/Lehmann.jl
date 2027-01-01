@@ -33,7 +33,7 @@ Base.show(io::IO, b::SLRAnchoredBasis{N}) where N =
 # actual gaps. Λ selects the common offline table for both representations.
 const _kernel_bands = ntuple(i -> 1 << (i+3), 11)
 const _kernel_tols = (1e-4,1e-6,1e-8,1e-10,1e-12,1e-14)
-_kernel_precision(tol) = tol < 1e-10 ? _SLRWide : Float64
+_kernel_precision(tol, wide=_SLRWide) = tol < 1e-10 ? wide : Float64
 
 function _kernel_config(Euv, β, atol, npoint)
     npoint in (2,3,4) || throw(ArgumentError("npoint must be 2, 3 or 4"))
@@ -77,7 +77,8 @@ or time interval selects the constant on its axis. Supports 2, 3 and 4
 insertions. The selected bandwidth b.Λ is
 at least β*Euv and b.atol is at most the requested absolute tolerance.
 Tables cover β*Euv ≤ 16384 and atol ≥ 1e-14. The two finest tiers use
-Float128 for coefficients, basis values and reconstruction.
+Float128 or BigFloat where Quadmath cannot provide fused multiply-add.
+Use eltype(b) for coefficients, basis values and reconstruction.
 
 Use slr_coefficients(b, gaps) for gaps in [0, Euv] with minimum zero.
 Call b(Δτ) for the basis vector at nonnegative time intervals summing
@@ -88,8 +89,10 @@ function SLRAnchoredBasis(Euv::Real, β::Real, atol::Real; npoint::Integer=4)
     Euv, β, B, tol, n, j = _kernel_config(Euv, β, atol, npoint)
     dir = joinpath(@__DIR__, "..", "basis", "slr_kernel")
     P = readdlm(joinpath(dir, "p$(B)_$(2j+2).csv"), ',', Int)
-    T = _kernel_precision(tol)
-    tab = if T == _SLRWide
+    # Quadmath 0.5 disables fma on Windows. Keep the single rounding
+    # in the Clenshaw recurrence by using MPFR for this basis only.
+    T = _kernel_precision(tol, Sys.iswindows() ? BigFloat : _SLRWide)
+    tab = if T !== Float64
         # Exact dyadic coefficients. Parse integers directly, without a Float64 round trip.
         q = readdlm(joinpath(dir, "axis$(B)_high.csv"), ',', Int128)
         ldexp.(T.(q), -96)

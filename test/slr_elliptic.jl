@@ -116,7 +116,13 @@ end
             b = C(6.,2.5,requested;npoint=n)
             @test (b.Λ,b.atol,b.npoint) == (16,tol,n)
             @test precision(eltype(b)) >= 113
-            @test eltype(b) === BigFloat || sizeof(eltype(b)) == 16
+            expected = Sys.iswindows() && C === SLRAnchoredBasis ? BigFloat : Lehmann._SLRWide
+            @test eltype(b) === expected
+            # The anchored Clenshaw step requires one rounding even on Windows.
+            if C === SLRAnchoredBasis
+                δ = eps(eltype(b))
+                @test fma(1+δ, 1-δ, -one(δ)) == -δ^2
+            end
             G = zeros(3,n)
             G[1,1] = 6.
             G[2,end] = 0.125
